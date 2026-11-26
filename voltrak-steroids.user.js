@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VolTrak Steroids 4.9.4
+// @name         VolTrak Steroids 4.9.6
 // @namespace    voltrak-alert
-// @version      4.9.4
+// @version      4.9.6
 // @description  VolTrak context + GMGN handoff + GMGN live trade feed (read-only), live rug checks (dev, top 10, launch block, funder), GMGN holder data, insider-exit alerts, a live coin score, Telegram pings, market-wide pump.fun activity, a call backtest, a coin monitor for GMGN and Photon lists, and a verdict bar. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
 // @match        https://discord.com/*
 // @match        https://gmgn.ai/*
@@ -85,7 +85,7 @@ const VTCore = (() => {
     const all = rows ? poolsFor(rows, p.baseToken?.address) : [], list = all.length ? all : [p];
     const sum = f => list.reduce((t, x) => { const v = f(x); return v == null ? t : (t ?? 0) + v; }, null);
     const created = list.map(x => number(x.pairCreatedAt)).filter(v => v > 0);
-    return {at, pair: p.pairAddress, dex: p.dexId, pools: list.length, price: number(p.priceUsd),
+    return {at, pair: p.pairAddress, dex: p.dexId, pools: list.length, price: number(p.priceUsd), symbol: typeof p.baseToken?.symbol === 'string' ? p.baseToken.symbol.slice(0, 20) : null,
       marketCap: number(p.marketCap) ?? number(p.fdv), fdv: number(p.fdv), liquidity: sum(x => number(x.liquidity?.usd)),
       buys5m: sum(x => number(x.txns?.m5?.buys)), sells5m: sum(x => number(x.txns?.m5?.sells)),
       volume5m: sum(x => number(x.volume?.m5)), volume1h: sum(x => number(x.volume?.h1)),
@@ -1377,7 +1377,8 @@ const VTCore = (() => {
       top10: share(['top_10_holder_rate', 'top10_rate', 'top10_pct', 'top10']), bundler: share(['bundler_rate', 'top_bundler_trader_percentage', 'bundler_trader_amount_rate', 'bundler_pct', 'bundler']),
       dev: share(['creator_hold_rate', 'dev_team_hold_rate', 'dev_holding_pct', 'dev_pct']), rug: number(a.rug_ratio ?? a.dev?.rug_ratio),
       buys: n(['buys', 'swaps_5m_buys', 'buys_5m', 'txns_buys']), sells: n(['sells', 'swaps_5m_sells', 'sells_5m', 'txns_sells']), smart: n(['smart_degen_count', 'renowned_count', 'smart_buys']),
-      cto: number(a.cto_flag ?? a.dev?.cto_flag) === 1 || a.cto === true, migrated: a.complete === true || number(a.migrated_timestamp) > 0 || null, href: typeof a.href === 'string' ? a.href : null};
+      cto: number(a.cto_flag ?? a.dev?.cto_flag) === 1 || a.cto === true, migrated: a.complete === true || number(a.migrated_timestamp) > 0 || null, href: typeof a.href === 'string' ? a.href : null,
+      progress: n(['progress', 'launchpad_progress', 'bonding_curve_progress', 'curve_progress']), created: (v => v > 0 ? (v < 1e12 ? v * 1000 : v) : null)(n(['created_timestamp', 'creation_timestamp', 'open_timestamp', 'pool_creation_timestamp']))};
     for (const k of ['symbol', 'name']) t[k] = typeof t[k] === 'string' && t[k].trim() ? t[k].trim().slice(0, 40) : null;
     t.pad = detectPad(a, mint, t.href);
     return t.mc > 0 || t.liq > 0 || t.symbol ? t : null;
@@ -1472,7 +1473,245 @@ const VTCore = (() => {
       out[kind].seen = rows.length; }
     return out;
   }
-  return {AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
+  // ============ 4.9.6: the paper bot's rules and exits in the browser, plus coin-page tools and scan signals ============
+  // BOT_PARAMS / BOT_FILTERS / botSafety are copies of engine/src/rules.mjs, and exitStep follows engine/src/sim.mjs
+  // (makePosition): the tests compare them with the engine, so the browser and the paper bot always agree.
+  const BOT_PARAMS = Object.freeze({minAgeMin: 2, maxAgeMin: 120, minMcapUsd: 8000, maxMcapUsd: 300000, minUniqueBuyers: 40, minVol5mSol: 5, minBuyShare5m: 0.55,
+    minPriceChange5m: 0, maxDrawdownFromAth: 0.4, maxTop10: 0.35, maxDevShare: 0.08, maxDevSoldFrac: 0.25, maxBundleShare: 0.15, minOrganicShare: 0.6, maxSameSizeShare: 0.5, maxTransferFeeBps: 100});
+  // [name, label, test, features it needs]
+  const BOT_FILTERS = [
+    ['age', 'age 2–120 min', (f, p) => f.ageMin >= p.minAgeMin && f.ageMin <= p.maxAgeMin, ['ageMin']],
+    ['mcap', 'MC $8K–$300K', (f, p) => f.mcapUsd >= p.minMcapUsd && f.mcapUsd <= p.maxMcapUsd, ['mcapUsd']],
+    ['buyers', '40+ buyers', (f, p) => f.uniqueBuyers >= p.minUniqueBuyers, ['uniqueBuyers']],
+    ['volume', '5+ SOL volume in 5 min', (f, p) => f.vol5m >= p.minVol5mSol, ['vol5m']],
+    ['buyShare', 'buys 55%+ of 5-min volume', (f, p) => f.buyShare5m >= p.minBuyShare5m, ['buyShare5m']],
+    ['momentum', 'price up over 5 min', (f, p) => f.priceChange5m >= p.minPriceChange5m, ['priceChange5m']],
+    ['notDumped', 'under 40% off its high', (f, p) => f.drawdownFromAth <= p.maxDrawdownFromAth, ['drawdownFromAth']],
+    ['top10', 'top 10 ≤ 35%', (f, p) => f.top10Share <= p.maxTop10, ['top10Share']],
+    ['devHolding', 'dev ≤ 8%', (f, p) => f.devShare <= p.maxDevShare, ['devShare']],
+    ['devSelling', 'dev sold ≤ 25%', (f, p) => f.devSoldFrac <= p.maxDevSoldFrac, ['devSoldFrac']],
+    ['bundles', 'bundles ≤ 15%', (f, p) => f.bundleShare <= p.maxBundleShare, ['bundleShare']],
+    ['organic', 'organic volume 60%+', (f, p) => f.organicShare == null || f.organicShare >= p.minOrganicShare, []],
+    ['sameSize', 'same-size buys ≤ 50%', (f, p) => f.sameSizeShare <= p.maxSameSizeShare, ['sameSizeShare']],
+  ];
+  const BOT_BAD_EXT = new Set(['transferHook', 'permanentDelegate', 'nonTransferable', 'defaultAccountState', 'pausable']);
+  function botSafety(coin, p = BOT_PARAMS) {
+    const v = [], m = coin.mintInfo || {};
+    if (!ALLOWED_PADS.has(coin.pad)) v.push('launchpad');
+    if (coin.provenance === false) v.push('notFromLaunchpad');
+    if (m.mintAuthority) v.push('mintAuthority');
+    if (m.freezeAuthority) v.push('freezeAuthority');
+    for (const e of m.extensions || []) if (BOT_BAD_EXT.has(e)) v.push('ext:' + e);
+    if ((m.transferFeeBps || 0) > p.maxTransferFeeBps) v.push('transferFee');
+    return v;
+  }
+  // A filter whose data is missing in the browser is "unknown" (the paper bot always has it); the bot says BUY only
+  // when every filter is known and passes and the mint settings were read.
+  function botDecide(f, coin, p = BOT_PARAMS) {
+    const vetoes = botSafety(coin, p), results = [];
+    for (const [name, label, test, needs] of BOT_FILTERS) {
+      const missing = needs.some(k => f[k] == null || !Number.isFinite(f[k]));
+      results.push({name, label, status: missing ? 'unknown' : test(f, p) ? 'pass' : 'fail'});
+    }
+    const fails = results.filter(r => r.status === 'fail').map(r => r.name), unknown = results.filter(r => r.status === 'unknown').map(r => r.name);
+    if (!coin.mintInfo) unknown.push('mint');
+    return {buy: !vetoes.length && !fails.length && !unknown.length, vetoes, fails, unknown, results};
+  }
+  // Bot features from GMGN's trade tape (rows from gmgnTrade: at, side, usd, sol, price, wallet) plus GMGN's holder
+  // numbers (percent values as GMGN shows them). Buyers = the larger of GMGN's holder count and buyers on the tape.
+  function botFeatures(o) {
+    const now = o.now, tr = (o.trades || []).filter(t => t.at <= now).sort((a, b) => a.at - b.at), solUsd = o.solUsd > 0 ? o.solUsd : null;
+    const solOf = t => t.sol > 0 ? t.sol : solUsd && t.usd > 0 ? t.usd / solUsd : null;
+    const w5 = tr.filter(t => now - t.at <= 300000);
+    let buy = 0, sell = 0, gap = false;
+    for (const t of w5) { const s = solOf(t); if (s == null) { gap = true; continue; } if (t.side === 'buy') buy += s; else sell += s; }
+    const priced = tr.filter(t => t.price > 0), last = priced[priced.length - 1];
+    const ago = [...priced].reverse().find(t => t.at <= now - 300000) || (priced[0] && now - priced[0].at >= 240000 ? priced[0] : null);
+    const hi = Math.max(o.athPrice > 0 ? o.athPrice : 0, ...priced.map(t => t.price));
+    const buys = tr.filter(t => t.side === 'buy'), lastBuys = buys.slice(-20).map(t => solOf(t)).filter(x => x != null).map(x => Math.round(x * 1000));
+    let same = 0; const counts = {}; for (const x of lastBuys) counts[x] = (counts[x] || 0) + 1; for (const k in counts) if (counts[k] >= 3) same += counts[k];
+    const tapeBuyers = new Set(buys.map(t => t.wallet).filter(Boolean)).size, pct = v => v == null || !Number.isFinite(+v) ? null : +v / 100;
+    return {
+      ageMin: o.createdAt > 0 ? (now - o.createdAt) / 60000 : null, mcapUsd: o.mcUsd > 0 ? o.mcUsd : null,
+      uniqueBuyers: o.holders != null || tapeBuyers ? Math.max(o.holders || 0, tapeBuyers) : null,
+      vol5m: gap && !(buy + sell) ? null : buy + sell, buyShare5m: buy + sell > 0 ? buy / (buy + sell) : null,
+      priceChange5m: last && ago ? last.price / ago.price - 1 : null, drawdownFromAth: last && hi > 0 ? 1 - last.price / hi : null,
+      top10Share: pct(o.top10Pct), devShare: pct(o.devPct), devSoldFrac: o.devSoldFrac ?? null, bundleShare: pct(o.bundlerPct),
+      organicShare: o.organicShare ?? null, sameSizeShare: lastBuys.length >= 10 ? same / lastBuys.length : lastBuys.length ? 0 : null,
+    };
+  }
+  // ---- Exit coach: the agreed exits on a price path (same rules and order as the engine's makePosition) ----
+  const BOT_EXITS = Object.freeze({runner: Object.freeze({stop: -0.25, tp: 0.40, tpFrac: 0.5, trail: 0.25, earlyMin: 60, earlyNeed: 0.15, maxHoldMin: 240}),
+    steady: Object.freeze({stop: -0.20, tp: 0.30, tpFrac: 0.7, trail: 0.15, earlyMin: 45, earlyNeed: 0.10, maxHoldMin: 120})});
+  const BOT_RUG = Object.freeze({drop: 0.6, windowMs: 60000});
+  const exitNew = (entryT, entryPrice) => ({entryT, entryPrice, peakM: 1, tpDone: false, open: true, reason: null, exitT: null, win: [[entryT, entryPrice]], m: 1});
+  function exitClock(s, now, pol = BOT_EXITS.runner) {
+    if (!s.open) return null;
+    const end = (t, reason) => { s.open = false; s.exitT = t; s.reason = reason; return {type: 'exit', t, reason}; };
+    if (!s.tpDone && s.peakM < 1 + pol.earlyNeed && now > s.entryT + pol.earlyMin * 60000) return end(s.entryT + pol.earlyMin * 60000, 'noMove');
+    if (now > s.entryT + pol.maxHoldMin * 60000) return end(s.entryT + pol.maxHoldMin * 60000, 'maxHold');
+    return null;
+  }
+  function exitStep(s, t, price, pol = BOT_EXITS.runner, rug = BOT_RUG) {
+    if (!s.open || !(price > 0)) return [];
+    const timed = exitClock(s, t, pol); if (timed) return [timed];
+    const m = price / s.entryPrice; s.m = m;
+    if (m > s.peakM) s.peakM = m;
+    let hi = price; for (const [, x] of s.win) if (x > hi) hi = x;
+    s.win.push([t, price]); while (s.win.length > 1 && s.win[1][0] <= t - rug.windowMs) s.win.shift();
+    const end = reason => { s.open = false; s.exitT = t; s.reason = reason; return {type: 'exit', t, reason}; };
+    if (price <= hi * (1 - rug.drop)) return [end('rug')];
+    if (m <= 1 + pol.stop) return [end('stop')];
+    const out = [];
+    if (!s.tpDone && m >= 1 + pol.tp) { s.tpDone = true; out.push({type: 'partial', t, frac: pol.tpFrac}); }
+    if (s.tpDone && m <= s.peakM * (1 - pol.trail)) out.push(end('trail'));
+    return out;
+  }
+  // What the coach shows: the next price levels for the open position.
+  function exitLevels(s, pol = BOT_EXITS.runner) {
+    return {stop: s.entryPrice * (1 + pol.stop), tp: s.tpDone ? null : s.entryPrice * (1 + pol.tp), trail: s.tpDone ? s.entryPrice * s.peakM * (1 - pol.trail) : null,
+      noMoveAt: s.tpDone || s.peakM >= 1 + pol.earlyNeed ? null : s.entryT + pol.earlyMin * 60000, maxAt: s.entryT + pol.maxHoldMin * 60000};
+  }
+  // ---- Mint settings (getAccountInfo, jsonParsed) ----
+  const EXT_NAMES = {transferHook: 'transferHook', permanentDelegate: 'permanentDelegate', nonTransferable: 'nonTransferable', defaultAccountState: 'defaultAccountState', pausableConfig: 'pausable', pausable: 'pausable'};
+  function mintRisk(value) {
+    const info = value?.data?.parsed?.info;
+    if (!info) return null;
+    const ext = Array.isArray(info.extensions) ? info.extensions : [], names = ext.map(x => x?.extension).filter(Boolean);
+    const fee = ext.find(x => x.extension === 'transferFeeConfig'), bps = number(fee?.state?.newerTransferFee?.transferFeeBasisPoints) || 0;
+    const frozenDefault = ext.some(x => x.extension === 'defaultAccountState' && /frozen/i.test(String(x.state?.accountState || '')));
+    const mi = {mintAuthority: info.mintAuthority || null, freezeAuthority: info.freezeAuthority || null, program: value.owner === 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' ? 'token2022' : 'spl',
+      extensions: names.map(n => EXT_NAMES[n]).filter(n => n && (n !== 'defaultAccountState' || frozenDefault)), transferFeeBps: bps};
+    const bad = [], warn = [];
+    if (mi.mintAuthority) bad.push('dev can still mint more');
+    if (mi.freezeAuthority) bad.push('dev can freeze your tokens');
+    for (const e of mi.extensions) bad.push({transferHook: 'transfer hook (can block sells)', permanentDelegate: 'permanent delegate (can take tokens)', nonTransferable: 'tokens can’t be moved',
+      defaultAccountState: 'new accounts start frozen', pausable: 'transfers can be paused'}[e] || e);
+    if (bps > 100) bad.push('transfer tax ' + (bps / 100).toFixed(1) + '%'); else if (bps > 0) warn.push('transfer tax ' + (bps / 100).toFixed(2) + '%');
+    return {...mi, bad, warn};
+  }
+  // ---- Slippage (roadmap 15g): tolerance = drift while landing + crowding ahead of us + rounding; skip above the cap ----
+  // Pumpfun curve reserves from its market cap in SOL: k = 30 × 1.073e9 (virtual SOL × virtual tokens at launch).
+  function pumpReserves(mcSol) { const k = 30 * 1.073e9, vSol = Math.sqrt(mcSol * k / 1e9); return {vSol, vTok: k / vSol}; }
+  function slipPlan({x, size, fee = 0.01, sigma = 0, tau = 0.8, q = 0, z = 1.65, eps = 0.0005, hardCap = 0.05, edge = null, kappa = 0.5}) {
+    if (!(x > 0) || !(size > 0)) return null;
+    const a = size * (1 - fee), impact = 1 - (1 - fee) * x / (x + a), sd = z * sigma * Math.sqrt(tau), qp = q * (1 - fee);
+    const sc = 1 - x * (x + a) / ((x + qp) * (x + qp + a)), s = sd + sc + eps, cap = edge > 0 ? Math.min(hardCap, kappa * edge) : hardCap;
+    return {impact, sd, sc, s, cap, skip: s > cap, bps: Math.ceil(s * 10000)};
+  }
+  // Price volatility per √second from the tape's last 2 min (sum of squared log changes over the time covered).
+  function tapeSigma(trades, now, ms = 120000) {
+    const p = (trades || []).filter(t => t.price > 0 && now - t.at <= ms && t.at <= now).sort((a, b) => a.at - b.at);
+    if (p.length < 5) return null;
+    let ss = 0; for (let i = 1; i < p.length; i++) { const r = Math.log(p[i].price / p[i - 1].price); ss += r * r; }
+    const span = Math.max(10, (p[p.length - 1].at - p[0].at) / 1000);
+    return Math.sqrt(ss / span);
+  }
+  // Same-side SOL expected ahead of an order: the last minute's rate × landing time × 1.5 (a busy-moment allowance).
+  function tapeCrowd(trades, now, side = 'buy', solUsd = null, tau = 0.8, ms = 60000) {
+    let sol = 0; for (const t of trades || []) { if (t.side !== side || now - t.at > ms || t.at > now) continue; sol += t.sol > 0 ? t.sol : solUsd > 0 && t.usd > 0 ? t.usd / solUsd : 0; }
+    return sol / (ms / 1000) * tau * 1.5;
+  }
+  // ---- Organic volume: volume minus round trips inside funding clusters (same rule as the engine's features) ----
+  // funders: Map wallet → funder. A funder behind 6+ of the checked wallets is treated as a shared service (an exchange),
+  // not a cluster. A wallet with no known funder is its own cluster, and single-wallet clusters don't count.
+  function organicShare(trades, funders, maxShared = 6) {
+    const per = new Map(); for (const f of funders.values()) if (f) per.set(f, (per.get(f) || 0) + 1);
+    const buy = new Map(), sell = new Map(), size = new Map();
+    let total = 0;
+    for (const t of trades || []) {
+      const v = t.usd > 0 ? t.usd : 0; if (!v || !t.wallet) continue; total += v;
+      const f = funders.get(t.wallet), k = f && per.get(f) < maxShared ? 'F:' + f : 'W:' + t.wallet;
+      (t.side === 'buy' ? buy : sell).set(k, ((t.side === 'buy' ? buy : sell).get(k) || 0) + v);
+      if (!size.has(k)) size.set(k, new Set()); size.get(k).add(t.wallet);
+    }
+    let wash = 0, clusters = 0;
+    for (const [k, b] of buy) { const s = sell.get(k) || 0; if (k[0] === 'F' && size.get(k).size >= 2 && s > 0) { wash += 2 * Math.min(b, s); clusters++; } }
+    return total > 0 ? {share: Math.max(0, 1 - wash / total), wash, total, clusters} : null;
+  }
+  // ---- Scan signals (4.9.6) ----
+  const THEME_STOP = new Set(['the', 'and', 'for', 'coin', 'token', 'sol', 'solana', 'pump', 'pumpfun', 'fun', 'bonk', 'inu', 'official', 'new', 'meme', 'memecoin', 'cto', 'dev', 'community', 'real', 'first', 'just', 'its', 'with', 'you', 'this', 'that', 'not', 'are', 'was', 'our', 'all', 'get', 'one', 'big', 'little', 'baby', 'mini']);
+  function themeWords(text) {
+    const words = String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3 && w.length <= 16 && !THEME_STOP.has(w));
+    return [...new Set(words)];
+  }
+  // rows: [{key, text}] of coins running hot right now → words shared by minCoins+ different coins.
+  function hotThemes(rows, minCoins = 3) {
+    const n = new Map();
+    for (const r of rows || []) for (const w of themeWords(r.text)) { if (!n.has(w)) n.set(w, new Set()); n.get(w).add(r.key); }
+    return [...n].map(([word, s]) => ({word, n: s.size})).filter(x => x.n >= minCoins).sort((a, b) => b.n - a.n || a.word.localeCompare(b.word)).slice(0, 8);
+  }
+  const themeOf = (text, hot) => { const w = new Set(themeWords(text)); return (hot || []).find(h => w.has(h.word))?.word || null; };
+  // Second leg: a pump (1.5×+ off its base), a pullback of 25%+ that held above base × 1.2, then 15%+ back up and rising.
+  function secondLeg(snaps, now, win = 900000) {
+    const s = (snaps || []).filter(q => q.mc > 0 && now - q.t <= win && q.t <= now);
+    if (s.length < 6) return null;
+    let pi = 0; for (let i = 1; i < s.length; i++) if (s[i].mc > s[pi].mc) pi = i;
+    if (pi === 0 || pi >= s.length - 2) return null;
+    const base = Math.min(...s.slice(0, pi).map(q => q.mc)), peak = s[pi].mc, after = s.slice(pi + 1), low = Math.min(...after.map(q => q.mc)), last = s[s.length - 1];
+    const ref = [...s].reverse().find(q => last.t - q.t >= 45000), rising = !ref || last.mc > ref.mc;
+    const ok = peak / base >= 1.5 && low <= 0.75 * peak && low >= base * 1.2 && last.mc >= low * 1.15 && rising && after.findIndex(q => q.mc === low) < after.length - 1;
+    return {ok, base, peak, low, now: last.mc, pullback: 1 - low / peak, bounce: last.mc / low - 1};
+  }
+  // New holders per minute over the last 5 min from [{t, h}] samples (needs a minute of history).
+  function holderSpeed(hs, now, win = 300000) {
+    const s = (hs || []).filter(q => q.h > 0 && now - q.t <= win && q.t <= now);
+    if (s.length < 2) return null;
+    const a = s[0], b = s[s.length - 1], span = (b.t - a.t) / 60000;
+    if (span < 1) return null;
+    return {perMin: (b.h - a.h) / span, pctPerMin: 100 * (b.h / a.h - 1) / span, span};
+  }
+  // Bonding-curve progress (GMGN's figure when it sends one, else market cap against ~418 SOL at graduation).
+  function curveProgress(w, solUsd) {
+    if (w.migrated) return 100;
+    if (w.progress != null && Number.isFinite(+w.progress)) return +w.progress <= 1 ? +w.progress * 100 : +w.progress;
+    return w.mc > 0 && solUsd > 0 ? 100 * w.mc / (418 * solUsd) : null;
+  }
+  // Early buyers of a coin from its first transactions (rows from txTrades, oldest first): buys after the first 10 s
+  // (snipers and the launch bundle can't be copied) among the first 80 buys, creator excluded.
+  function earlyBuyers(rows, creator = null, skipMs = 10000, max = 80) {
+    const buys = (rows || []).filter(r => r.side === 'buy' && r.wallet).sort((a, b) => a.at - b.at);
+    if (!buys.length) return [];
+    const t0 = buys[0].at, out = new Set();
+    for (const b of buys.slice(0, max)) if (b.at - t0 >= skipMs && b.wallet !== creator) out.add(b.wallet);
+    return [...out];
+  }
+  // store: {wallet: {n: wins, c: [coin keys], t}}. Each coin counts once per wallet. Oldest wallets go past `cap`.
+  function learnWinners(store, wallets, coinKey, t, cap = 3000) {
+    const s = {...(store || {})};
+    for (const w of wallets) { const r = s[w] || {n: 0, c: [], t: 0}; if (r.c.includes(coinKey)) continue; s[w] = {n: r.n + 1, c: [...r.c, coinKey].slice(-6), t}; }
+    const keys = Object.keys(s);
+    if (keys.length > cap) for (const k of keys.sort((a, b) => s[a].n - s[b].n || s[a].t - s[b].t).slice(0, keys.length - cap)) delete s[k];
+    return s;
+  }
+  const winnerHits = (store, wallets, minWins = 2) => [...new Set(wallets || [])].map(w => ({wallet: w, n: store?.[w]?.n || 0})).filter(x => x.n >= minWins).sort((a, b) => b.n - a.n);
+  // Why a monitor coin is worth an alert. sig = {leg, holders, grad, theme, winners, called}.
+  function monAlertReasons(w, sig, minScore = 6) {
+    const ev = w.ev || {}, r = [];
+    if (ev.wake && ev.score >= minScore) r.push('score ' + ev.score);
+    if (sig.winners >= 2) r.push(sig.winners + ' winner wallets');
+    if (sig.called) r.push('VolTrak call');
+    if (sig.leg) r.push('second leg');
+    if (sig.grad) r.push('graduation run');
+    if (sig.holders) r.push('holders fast');
+    if (sig.theme && ev.wake) r.push('theme ' + sig.theme);
+    const strong = r.length >= 2 || (ev.wake && ev.score >= minScore) || sig.winners >= 2;
+    return {strong, reasons: r};
+  }
+  // ---- Daily discipline: today's results against the limits ----
+  const dayIndex = (t, tzMin = 0) => Math.floor((t - tzMin * 60000) / 86400000); // tzMin = Date#getTimezoneOffset()
+  function dayStats(trades, now, tzMin = 0) {
+    const d = dayIndex(now, tzMin), today = (trades || []).filter(x => dayIndex(x.t, tzMin) === d);
+    return {pnl: today.reduce((a, x) => a + (x.pnl || 0), 0), n: today.length, wins: today.filter(x => x.pnl > 0).length};
+  }
+  function discipline(cfg, st) {
+    const cap = cfg.bankroll > 0 ? -cfg.lossCap * cfg.bankroll : null, left = Math.max(0, cfg.maxTrades - st.n);
+    const blocked = cap != null && st.pnl <= cap ? 'loss' : st.n >= cfg.maxTrades ? 'trades' : null;
+    return {blocked, left, lossPct: cfg.bankroll > 0 ? st.pnl / cfg.bankroll : null, capSol: cap};
+  }
+  return {BOT_PARAMS,BOT_FILTERS,botSafety,botDecide,botFeatures,BOT_EXITS,BOT_RUG,exitNew,exitClock,exitStep,exitLevels,mintRisk,pumpReserves,slipPlan,tapeSigma,tapeCrowd,organicShare,
+    themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monAlertReasons,dayIndex,dayStats,discipline,
+    AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
     candles,mergeCandles,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
     RUG,SYSTEM_PROGRAM,txMint,rugState,rugHolding,rugTx,tradeTokens,rugTrade,rugPrune,rugCatch,rugVerify,HOLDER_GAP_MAX,holderTrust,devNowVerified,creatorCheck,creatorUsable,senderTrust,rugRanked,rugTop,rugLaunch,rugSnap,rugScan,funderOf,rugGrade,rugGradeAt,rugLine,FEATURES,gmgnParse,roleOfTags,insiderGroup,EXIT,exitStats,scoreCoin,b58decode,b58encode,pumpCreator,devFlow,WSOL_MINT};
 })();
@@ -1612,8 +1851,8 @@ const VTMon = (() => {
   if ((!GMGN && !PHOTON) || window.top !== window.self) return null;
   const P = 'vts3.mon.', get = (k, d) => GM_getValue(P + k, d), set = (k, v) => GM_setValue(P + k, v);
   const CAP = 1500, SHOW = 40, map = new Map(), byPool = new Map(), subs = new Set(), stats = {frames: 0, parsed: 0, skipped: 0, rows: 0, dex: 0, dexErr: 0, since: Date.now()};
-  const FIELDS = ['symbol', 'name', 'href', 'vol', 'liq', 'holders', 'top10', 'bundler', 'dev', 'rug', 'buys', 'sells', 'smart', 'migrated', 'vol5m', 'vol1h', 'buys5m', 'sells5m', 'dexPair', 'dexId', 'pad'];
-  let dirty = false, parseSec = 0, parseMs = 0, shown = [], lastRefresh = 0, busy = false;
+  const FIELDS = ['symbol', 'name', 'href', 'vol', 'liq', 'holders', 'top10', 'bundler', 'dev', 'rug', 'buys', 'sells', 'smart', 'migrated', 'vol5m', 'vol1h', 'buys5m', 'sells5m', 'dexPair', 'dexId', 'pad', 'progress', 'created'];
+  let dirty = false, parseSec = 0, parseMs = 0, shown = [], lastRefresh = 0, busy = false, solUsd = null;
   const isList = () => PHOTON ? !/\/lp\//.test(location.pathname) : !/\/sol\/token\//.test(location.pathname);
   // Full: drop the coin seen longest ago that is not on the list.
   function evict() { const listed = new Set(shown); let old = null; for (const w of map.values()) if (!listed.has(w) && (!old || (w.seen || w.first) < (old.seen || old.first))) old = w; if (old) drop(old.key, old); else map.delete(map.keys().next().value); }
@@ -1632,6 +1871,8 @@ const VTMon = (() => {
     // Names and liquidity read off the page never replace DEX Screener's once it has answered.
     for (const k of FIELDS) { if (t[k] == null || t[k] === '' || (k === 'pad' && w.pad && (dex || dom)) || (dom && w.dexAt && (k === 'symbol' || k === 'name' || k === 'liq'))) continue; w[k] = t[k]; }
     if (t.cto) w.cto = true;
+    // 4.9.6: holder count over time (for "holders fast"), one sample per 10 s.
+    if (t.holders > 0) { const hs = w.hs || (w.hs = []), l = hs[hs.length - 1]; if (!l || now - l.t >= 10000) { hs.push({t: now, h: t.holders}); if (hs.length > 40) hs.shift(); } else l.h = t.holders; }
     if (!dex) { w.src = t.src; w.seen = now; w.ticks++; } else w.dexAt = now;
     if (t.mc > 0) {
       // A market cap parsed from the page or a stream that is far from a DEX Screener figure under a minute old is a
@@ -1661,6 +1902,7 @@ const VTMon = (() => {
     const t0 = performance.now();
     try { const i = text.search(/[[{]/); if (i >= 0) walk(JSON.parse(i ? text.slice(i) : text), src, 0, now); } catch (_) {}
     parseMs += performance.now() - t0; stats.parsed++;
+    if (document.hidden && typeof tick === 'function') tick();
   }
   VTTap.mon = feed;
   // GMGN list endpoints fetched by the page itself (the websocket is already covered by VTLive).
@@ -1679,8 +1921,8 @@ const VTMon = (() => {
   const money = (txt, re) => { const m = txt.match(re); return m ? parseFloat(m[1].replace(/,/g, '')) * ({K: 1e3, M: 1e6, B: 1e9}[(m[2] || '').toUpperCase()] || 1) : null; };
   // The first piece of text inside a row link (a card link wraps the whole card, so its textContent runs everything together).
   const firstText = el => { const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(), i = 0; n && i < 12; n = tw.nextNode(), i++) { const s = n.nodeValue.trim(); if (s && /[A-Za-z0-9]/.test(s)) return s; } return ''; };
-  function scanDom(force) {
-    if ((document.hidden && !force) || (!isList() && !force)) return 0;
+  function scanDom(force, bgOk = false) {
+    if ((document.hidden && !force && !bgOk) || (!isList() && !force)) return 0;
     const now = Date.now(), as = document.querySelectorAll(PHOTON ? 'a[href*="/lp/"]' : 'a[href*="/sol/token/"]'), re = PHOTON ? /\/lp\/([1-9A-HJ-NP-Za-km-z]{32,44})/ : /\/sol\/token\/(?:[A-Za-z0-9]+_)?([1-9A-HJ-NP-Za-km-z]{32,44})/, seen = new Set();
     let n = 0;
     for (const a of as) {
@@ -1742,6 +1984,7 @@ const VTMon = (() => {
       }
     }
     const pairs = await dexPairs(mints, pools), now = Date.now(), by = dexByMint(pairs);
+    for (const p of pairs) { const pu = VTCore.number(p.priceUsd), pn = VTCore.number(p.priceNative); if (p.quoteToken?.address === VTCore.WSOL_MINT && pu > 0 && pn > 0) { solUsd = pu / pn; break; } }
     for (const p of pairs) if (byPool.has(p.pairAddress) || map.has('p:' + p.pairAddress)) ingest({src: 'dex', mint: p.baseToken.address, pool: p.pairAddress}, now); // a Photon pool learns its mint
     for (const o of by.values()) { const p = o.best, mc = VTCore.number(p.marketCap) ?? VTCore.number(p.fdv);
       if (!map.has(o.mint)) continue;
@@ -1840,18 +2083,144 @@ const VTMon = (() => {
     lastRefresh = Date.now(); evaluate(lastRefresh); dirty = false; emit(true);
     return {coins: map.size, shown: shown.length, waking: shown.filter(w => w.ev.wake).length};
   }
+  // ============ 4.9.6: scan signals, alerts, winner wallets, browser paper trader, background scanning ============
+  let hot = [], calledAt = 0, called = new Set(), lastTick = 0;
+  // One tab does the jobs that cost API calls or keep shared state (winner wallets, paper trades): a lease in storage.
+  const TAB = Math.random().toString(36).slice(2, 10);
+  function isLeader(now) { const L = get('leader', null); if (!L || L.id === TAB || now - L.t > 30000) { if (!L || L.id !== TAB || now - L.t > 10000) set('leader', {id: TAB, t: now}); return true; } return false; }
+  function signals(now) {
+    if (now - calledAt > 60000) { calledAt = now; try { called = new Set((GM_getValue('vts3.calls', []) || []).filter(c => c && c.mint && now - (c.messageAt || 0) < 6 * 3600000).map(c => c.mint)); } catch (_) {} }
+    const hotRows = []; for (const w of map.values()) if (w.ev && (w.ev.gain >= 100 || (w.ev.wake && w.ev.score >= 5))) hotRows.push({key: w.key, text: (w.symbol || '') + ' ' + (w.name || '')});
+    hot = VTCore.hotThemes(hotRows, 3);
+    const minScore = +get('alertScore', 6) || 6;
+    for (const w of shown) {
+      const ev = w.ev, hs = VTCore.holderSpeed(w.hs, now), leg = VTCore.secondLeg(w.snaps, now), prog = VTCore.curveProgress(w, solUsd);
+      w.sig = {holders: hs && hs.perMin >= 10 && hs.pctPerMin >= 3 ? Math.round(hs.perMin) : 0, leg: !!leg?.ok,
+        grad: (w.pad === 'pump' || w.pad === 'bonk') && !w.migrated && prog >= 70 && prog <= 95 && ev.buyShare >= 55 && !(ev.velPct < 0) ? Math.round(prog) : 0,
+        theme: VTCore.themeOf((w.symbol || '') + ' ' + (w.name || ''), hot), winners: w.winN || 0, called: !!(w.mint && called.has(w.mint))};
+      w.alert = VTCore.monAlertReasons(w, w.sig, minScore);
+    }
+  }
+  function beep() { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const ctx = beep.ctx || (beep.ctx = new C()); const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18); } catch (_) {} }
+  function tgMon(text) { const tok = String(GM_getValue('vts3.tgToken', '') || '').trim(), chat = GM_getValue('vts3.tgChat', ''); if (!tok || !chat) return;
+    GM_xmlhttpRequest({method: 'POST', url: 'https://api.telegram.org/bot' + tok + '/sendMessage', headers: {'Content-Type': 'application/json'}, data: JSON.stringify({chat_id: chat, text, link_preview_options: {is_disabled: true}}), timeout: 12000}); }
+  const fmtUsd = n => !(n > 0) ? '—' : n >= 1e6 ? '$' + (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? '$' + (n / 1e3).toFixed(1) + 'K' : '$' + Math.round(n);
+  // Desktop notification, a beep and Telegram for a coin that turns strong; once per coin per 30 min, 20 an hour.
+  function alerts(now) {
+    if (!get('alertOn', true)) return;
+    const sent = get('alerted', {}), hour = get('alertHour', []).filter(t => now - t < 3600000), fired = [];
+    for (const w of shown) {
+      if (!w.alert?.strong || !w.mint || now - (w.seen || 0) > 90000 || now - (sent[w.mint] || 0) < 1800000) continue;
+      if (hour.length >= (+get('alertMax', 20) || 20)) break;
+      sent[w.mint] = now; hour.push(now); fired.push(w);
+    }
+    if (!fired.length) return;
+    set('alerted', Object.fromEntries(Object.entries(sent).filter(([, t]) => now - t < 7200000))); set('alertHour', hour);
+    for (const w of fired) {
+      const name = '$' + (w.symbol || w.mint.slice(0, 4)), why = w.alert.reasons.join(' · '), url = 'https://gmgn.ai/sol/token/' + w.mint;
+      const text = 'MC ' + fmtUsd(w.mc) + (w.vol5m != null ? ' · vol 5m ' + fmtUsd(w.vol5m) : '') + (w.ev.buyShare != null ? ' · buys ' + Math.round(w.ev.buyShare) + '%' : '');
+      try { GM_notification({title: '🔥 ' + name + ' · ' + why, text, timeout: 12000, onclick: () => window.open(url, '_blank')}); } catch (_) {}
+      if (get('alertSound', true)) beep();
+      if (get('alertTg', true)) tgMon('🔥 ' + name + ' · ' + why + '\n' + text + '\n' + url + '\nAn alert, not a buy order: check the coin first.');
+    }
+  }
+  // ---- Winner wallets: early buyers of coins that doubled, then their buys on today's list (Helius key needed) ----
+  const rpcUrl = () => { const k = String(GM_getValue('vts3.rpcKey', '') || '').trim(); return !k ? null : /^https:\/\//i.test(k) ? k : 'https://mainnet.helius-rpc.com/?api-key=' + encodeURIComponent(k); };
+  const rpc = (method, params) => new Promise(res => { const url = rpcUrl(); if (!url) return res(null);
+    GM_xmlhttpRequest({method: 'POST', url, headers: {'Content-Type': 'application/json'}, data: JSON.stringify({jsonrpc: '2.0', id: 'vtm', method, params}), timeout: 25000,
+      onload: r => { let d = null; try { d = JSON.parse(r.responseText); } catch (_) {} res(d?.result ?? null); }, onerror: () => res(null), ontimeout: () => res(null)}); });
+  const txsOf = res => (Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : Array.isArray(res?.transactions) ? res.transactions : [])
+    .map(x => x?.meta ? x : x?.transaction?.meta ? {...x.transaction, blockTime: x.transaction.blockTime ?? x.blockTime} : x);
+  const budget = () => { const now = Date.now(); return get('rpcSpend', []).filter(t => now - t < 3600000); };
+  const canSpend = () => budget().length < (+get('winCap', 200) || 200);
+  async function mintTrades(mint, order, limit) {
+    const b = budget(); b.push(Date.now()); set('rpcSpend', b.slice(-1000));
+    const r = await rpc('getTransactionsForAddress', [mint, {transactionDetails: 'full', sortOrder: order, limit, commitment: 'confirmed', encoding: 'jsonParsed', maxSupportedTransactionVersion: GM_getValue('vts3.rpcTxVersion', 1), filters: {status: 'succeeded'}}]);
+    return r ? txsOf(r).flatMap(tx => VTCore.txTrades(tx, mint, solUsd)) : null;
+  }
+  let wbusy = false;
+  async function winnerJobs(now) {
+    if (wbusy || !get('winOn', true) || !rpcUrl()) return; wbusy = true;
+    try {
+      const done = new Set(get('winLearned', [])), log = get('log', []), paper = get('paper', null);
+      const todo = [...log.filter(x => x.m && (x.r30 >= 100 || x.r10 >= 100)).map(x => x.m), ...(paper?.closed || []).filter(x => x.peak >= 2 && x.mint).map(x => x.mint)].filter(m => !done.has(m));
+      for (const m of [...new Set(todo)].slice(0, 2)) {
+        if (!canSpend()) break;
+        const rows = await mintTrades(m, 'asc', 100); done.add(m);
+        if (rows && rows.length) set('winners', VTCore.learnWinners(get('winners', {}), VTCore.earlyBuyers(rows), m, Date.now()));
+      }
+      set('winLearned', [...done].slice(-2000));
+      const store = get('winners', {}), minWins = +get('winMin', 2) || 2;
+      if (!Object.values(store).some(r => r.n >= minWins)) return;
+      for (const w of shown.filter(x => x.mint && (x.ev.wake || x.ev.score >= 4) && now - (x.winAt || 0) > 180000).slice(0, 4)) {
+        if (!canSpend()) break;
+        w.winAt = now;
+        const rows = await mintTrades(w.mint, 'desc', 60); if (!rows) continue;
+        const hits = VTCore.winnerHits(store, rows.filter(r => r.side === 'buy' && now - r.at <= 900000).map(r => r.wallet), minWins);
+        w.winN = hits.length; w.winList = hits.slice(0, 5);
+      }
+    } finally { wbusy = false; }
+  }
+  // ---- Browser paper trader: strong coins, the bot's exits on market cap, 3% per trade, 4 open, 15 a day, −10% stop ----
+  // Rough by design: market cap stands in for price and costs are a flat 2.5% a side (launchpad fee + slippage).
+  const PCOST = 0.025;
+  function paperState() { const s = get('paper', null), b = +get('paperBank', 10) || 10; return s && s.v === 1 ? s : {v: 1, bank: b, start: b, open: [], closed: [], entries: []}; }
+  function paperTick(now) {
+    if (!get('paperOn', true)) return;
+    const s = paperState(), pol = VTCore.BOT_EXITS[get('paperStyle', 'runner')] || VTCore.BOT_EXITS.runner, tz = new Date().getTimezoneOffset();
+    let changed = false;
+    for (const p of s.open) {
+      const w = map.get(p.mint), live = w && w.mc > 0 && now - Math.max(w.seen || 0, w.dexAt || 0) < 120000 ? w.mc : null;
+      if (live) { p.lastMc = live; p.lastAt = now; }
+      const evs = live ? VTCore.exitStep(p.s, now, live, pol) : (VTCore.exitClock(p.s, now, pol) ? [{type: 'exit', t: p.s.exitT, reason: p.s.reason}] : []);
+      for (const e of evs) {
+        changed = true; const cur = live || p.lastMc;
+        if (e.type === 'partial') { const part = p.tok * e.frac; p.proceeds += part * cur * (1 - PCOST); p.tok -= part; }
+        else { p.proceeds += e.reason === 'rug' ? 0 : p.tok * cur * (1 - PCOST); p.tok = 0; p.done = e; }
+      }
+    }
+    for (const p of s.open.filter(x => x.done)) { const pnl = p.proceeds - p.size; s.bank += pnl; s.closed.push({t: p.done.t || now, mint: p.mint, sym: p.sym, pnl, ret: pnl / p.size, reason: p.done.reason, peak: p.s.peakM, entryT: p.s.entryT}); }
+    s.open = s.open.filter(x => !x.done); if (s.closed.length > 500) s.closed = s.closed.slice(-500);
+    const st = VTCore.dayStats(s.closed, now, tz), day = VTCore.dayIndex(now, tz), recent = new Set([...s.open, ...s.closed.filter(x => now - x.t < 6 * 3600000)].map(x => x.mint));
+    for (const w of shown) {
+      if (!w.alert?.strong || !w.mint || !(w.mc > 0) || recent.has(w.mint) || now - (w.seen || 0) > 90000) continue;
+      const d = VTCore.discipline({bankroll: s.bank - st.pnl, lossCap: 0.1, maxTrades: 15}, {pnl: st.pnl, n: (s.entries || []).filter(t => VTCore.dayIndex(t, tz) === day).length});
+      if (d.blocked || s.open.length >= 4) break;
+      const size = (s.bank - st.pnl) * 0.03;
+      s.open.push({mint: w.mint, sym: w.symbol || null, size, tok: size * (1 - PCOST) / w.mc, proceeds: 0, s: VTCore.exitNew(now, w.mc), lastMc: w.mc, lastAt: now, why: w.alert.reasons});
+      s.entries = [...(s.entries || []), now].slice(-300); recent.add(w.mint); changed = true;
+    }
+    if (changed) set('paper', s);
+  }
+  // Prices for open paper positions whose coin left the list.
+  async function paperPrices(now) {
+    const s = paperState(), need = s.open.filter(p => { const w = map.get(p.mint); return !w || now - Math.max(w.seen || 0, w.dexAt || 0) > 60000; }).map(p => p.mint);
+    if (!need.length) return;
+    const by = dexByMint(await dexPairs(need.slice(0, 30), [])), s2 = paperState(), t = Date.now();
+    for (const p of s2.open) { const o = by.get(p.mint), mc = o && (VTCore.number(o.best.marketCap) ?? VTCore.number(o.best.fdv)); if (mc > 0) { p.lastMc = mc; p.lastAt = t; const w = map.get(p.mint); if (w) { w.mc = mc; w.dexAt = t; } } }
+    set('paper', s2);
+  }
   let n = 0;
-  setInterval(() => {
-    n++;
+  // Every 3 s, and from GMGN's own data frames while the tab is hidden (browsers slow hidden-tab timers to once a
+  // minute; websocket messages still arrive), so the monitor keeps scanning and alerting in the background.
+  function tick() {
+    const now = Date.now(); if (now - lastTick < 2500) return; lastTick = now; n++;
+    const hidden = document.hidden, bg = get('bgOn', true);
     if (n % 20 === 0) settlePicks().catch(() => {});
-    if (document.hidden) { if (n % 10 === 0) settle().catch(() => {}); return; }
-    scanDom(false);
-    if (dirty) { dirty = false; const now = Date.now(); evaluate(now); record(now); emit(false); }
-    if (n % 5 === 0 && (isList() || subs.size) && map.size) enrich(pickForDex()).catch(() => {});
+    if (hidden && !bg) { if (n % 10 === 0) settle().catch(() => {}); return; }
+    scanDom(false, hidden);
+    const lead = isLeader(now);
+    if (dirty || n % 4 === 0) { dirty = false; evaluate(now); record(now); signals(now); alerts(now); if (lead) paperTick(now); emit(false); }
+    if (n % (hidden ? 10 : 5) === 0 && (isList() || subs.size || hidden) && map.size) enrich(pickForDex()).catch(() => {});
     if (n % 10 === 0) settle().catch(() => {});
-  }, 3000);
+    if (lead && n % 10 === 0) { paperPrices(now).catch(() => {}); winnerJobs(now).catch(() => {}); }
+  }
+  setInterval(tick, 3000);
+
   return {list: () => shown, size: () => map.size, stats: () => { let priced = 0; for (const w of map.values()) if (w.mc > 0) priced++; return {...stats, coins: map.size, priced, lastRefresh}; }, refresh, on(fn) { subs.add(fn); return () => subs.delete(fn); },
-    board: () => VTCore.monStats(get('log', [])), log: () => get('log', []), aiCopy, aiLog, aiBoard: () => VTCore.pickStats(get('picks', [])), picks: () => get('picks', []), feed, ingest: (t, now = Date.now()) => ingest(t, now), evaluate: () => evaluate(Date.now()), isList, site: PHOTON ? 'photon' : 'gmgn'};
+    board: () => VTCore.monStats(get('log', [])), log: () => get('log', []), aiCopy, aiLog, hot: () => hot, paper: () => paperState(), solUsd: () => solUsd,
+    winners: () => { const st = get('winners', {}), min = +get('winMin', 2) || 2; return {wallets: Object.keys(st).length, proven: Object.values(st).filter(r => r.n >= min).length, learned: get('winLearned', []).length, calls: budget().length}; }, aiBoard: () => VTCore.pickStats(get('picks', [])), picks: () => get('picks', []), feed, ingest: (t, now = Date.now()) => ingest(t, now), evaluate: () => evaluate(Date.now()), isList, site: PHOTON ? 'photon' : 'gmgn'};
 })();
 // The monitor's list, used by the Scan tab on GMGN and by the dock on Photon. R = the CSS root ("#vts-root" / "#vts-dock").
 const MON_CSS = R => `
@@ -1900,7 +2269,7 @@ function monUI(box, opts) {
   aiTa.placeholder = 'Paste the agent\'s answer here (lines like: PICK <mint> | reason)'; aiRow.append(aiSave, aiCancel, aiMsg); aiBox.append(aiTa, aiRow); aiBox.hidden = true;
   head.append(title, bRef, bCopy, bAi, bPick); box.replaceChildren(head, aiBox, chips, note, list, board);
   if (!M) { note.textContent = 'The monitor runs on GMGN and Photon pages.'; return {render() {}}; }
-  const FILTERS = [['all', 'All (3 Pads)'], ['pump', 'Pumpfun'], ['bonk', 'Bonk'], ['stonk', 'Stonk.fun'], ['wake', 'Waking'], ['prime', 'Score 4+'], ['smart', 'Smart buys']];
+  const FILTERS = [['all', 'All (3 Pads)'], ['pump', 'Pumpfun'], ['bonk', 'Bonk'], ['stonk', 'Stonk.fun'], ['wake', 'Waking'], ['prime', 'Score 4+'], ['smart', 'Smart buys'], ['signals', 'Signals']];
   let filter = GM_getValue('vts3.mon.filter', 'all'), inside = false, said = '';
   for (const [k, label] of FILTERS) { const b = el('button', k === filter ? 'on' : '', label); b.type = 'button'; b.dataset.f = k;
     b.onclick = () => { filter = k; GM_setValue('vts3.mon.filter', k); for (const x of chips.children) x.classList.toggle('on', x === b); render(true); }; chips.append(b); }
@@ -1918,9 +2287,10 @@ function monUI(box, opts) {
       if (!r.picks.length) { aiMsg.textContent = r.none ? 'The agent picked nothing. Nothing saved.' : 'No coin from the copied list found in that answer (copy the list first, then paste the answer).'; return; }
       aiMsg.textContent = 'Saved ' + r.picks.map(p => '$' + (p.s || p.m.slice(0, 4))).join(', ') + ' (+' + r.ctl + ' comparison). Checked in 1 h and 4 h.'; aiTa.value = ''; render(true); clearTimeout(aiHide); aiHide = setTimeout(() => { aiBox.hidden = true; }, 2500); };
   }
-  const cards = new Map(), keep = w => (filter === 'pump' || filter === 'bonk' || filter === 'stonk') ? w.pad === filter : filter === 'wake' ? w.ev.wake : filter === 'prime' ? w.ev.score >= 4 : filter === 'smart' ? w.smart >= 1 : true;
-  // Where a card leads. Photon: the row's own link (always the coin), else the pool page. GMGN: the token page.
-  const linkOf = w => opts.site === 'photon' ? (w.href || (w.pool || w.dexPair ? 'https://photon-sol.tinyastro.io/en/lp/' + (w.pool || w.dexPair) : w.mint ? 'https://gmgn.ai/sol/token/' + w.mint : '#')) : (w.mint ? 'https://gmgn.ai/sol/token/' + w.mint : '#');
+  const cards = new Map(), keep = w => (filter === 'pump' || filter === 'bonk' || filter === 'stonk') ? w.pad === filter : filter === 'wake' ? w.ev.wake : filter === 'prime' ? w.ev.score >= 4 : filter === 'smart' ? w.smart >= 1 : filter === 'signals' ? !!w.alert?.reasons?.length : true;
+  // Where a card leads: the coin on GMGN (4.9.6: on Photon too, never Photon's own page).
+  const linkOf = w => w.mint ? 'https://gmgn.ai/sol/token/' + w.mint : '#';
+  let paperSet = new Set();
   function card(w) {
     let c = cards.get(w.key);
     if (!c) { c = {root: el('div', 'mon-card'), a: el('a'), nm: el('span', 'nm'), sc: el('span', 'sc'), grid: el('div', 'mon-grid'), tags: el('div', 'mon-tags'), cells: [], w};
@@ -1930,6 +2300,11 @@ function monUI(box, opts) {
       // A plain click anywhere on the card opens the coin; links and buttons inside keep their own behaviour.
       c.root.addEventListener('click', e => { const w2 = c.w, inner = e.target.closest('a,button');
         if (inner && inner !== c.a) return;
+        // Photon (4.9.6): open the coin on GMGN in a new tab, or copy its contract address (Settings → Photon card click).
+        if (opts.site === 'photon') { e.preventDefault();
+          if (!w2.mint) { said = 'Contract address not known yet for this coin: press Refresh.'; render(true); return; }
+          if (GM_getValue('vts3.photonClick', 'gmgn') === 'ca') { opts.copy(w2.mint); said = '$' + (w2.symbol || w2.mint.slice(0, 4)) + ' contract address copied'; render(true); return; }
+          window.open('https://gmgn.ai/sol/token/' + w2.mint, '_blank', 'noopener'); return; }
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) { if (!inner) window.open(linkOf(w2), '_blank', 'noopener'); return; }
         if (opts.site === 'gmgn' && w2.mint) { e.preventDefault(); opts.open(w2); return; }
         if (!inner) location.assign(linkOf(w2)); });
@@ -1937,7 +2312,7 @@ function monUI(box, opts) {
     c.w = w;
     const ev = w.ev, vel = ev.velPct != null && Math.abs(ev.velPct) >= 0.5 ? sg(ev.velPct) + '/min' : ev.gain >= 1 ? sg(ev.gain) + ' off low' : 'steady';
     c.root.className = 'mon-card' + (ev.wake || ev.score >= 5 ? ' hot' : '');
-    c.a.textContent = w.symbol ? '$' + w.symbol : (w.mint || w.pool).slice(0, 5) + '…'; c.a.href = linkOf(w); c.a.title = (w.name || '') + ' · ' + (w.mint ? 'mint ' + w.mint : 'pool ' + w.pool + ' (mint not known yet)');
+    c.a.textContent = w.symbol ? '$' + w.symbol : (w.mint || w.pool).slice(0, 5) + '…'; c.a.href = linkOf(w); if (opts.site === 'photon') c.a.target = '_blank'; c.a.title = (w.name || '') + ' · ' + (w.mint ? 'mint ' + w.mint : 'pool ' + w.pool + ' (mint not known yet)');
     c.nm.textContent = (ev.wake ? 'WAKING · ' : '') + vel; c.sc.textContent = 'score ' + ev.score + '/10';
     const fill = (i, k, v, cls) => { c.cells[i][0].textContent = k; c.cells[i][1].textContent = v; c.cells[i][1].className = cls || ''; };
     fill(0, 'MC', usd(w.mc)); fill(1, w.vol5m != null ? 'Vol 5m' : 'Vol', usd(w.vol5m != null ? w.vol5m : w.vol)); fill(2, 'Buys 5m', ev.buyShare == null ? '—' : Math.round(ev.buyShare) + '%', ev.buyShare >= 58 ? 'pos' : ev.buyShare < 45 ? 'neg' : '');
@@ -1945,6 +2320,15 @@ function monUI(box, opts) {
     const tags = [], tag = (t, cls) => tags.push(el('span', cls || '', t));
     const padLabel = {pump: 'PUMPFUN', bonk: 'BONK', stonk: 'STONK.FUN'}[w.pad];
     if (padLabel) tag(padLabel, 'ok');
+    const sx = w.sig || {};
+    if (w.alert?.strong) tag('🔥 STRONG', 'ok');
+    if (sx.winners) tag('Winner wallets ×' + sx.winners, 'ok');
+    if (sx.called) tag('VolTrak call', 'ok');
+    if (sx.leg) tag('2nd leg', 'ok');
+    if (sx.holders) tag('Holders +' + sx.holders + '/min', 'ok');
+    if (sx.grad) tag('Curve ' + sx.grad + '%', 'warn');
+    if (sx.theme) tag('Theme ' + sx.theme);
+    if (paperSet.has(w.mint)) tag('PAPER');
     if (w.smart >= 1) tag('Smart ×' + w.smart, 'ok');
     if (w.bundler > 0) tag('Bundles ' + (+w.bundler).toFixed(0) + '%' + (ev.absorbed === 'absorbed' ? ' absorbed' : ''), ev.absorbed === 'watch' ? 'warn' : 'ok');
     if (w.top10 > 0) tag('Top 10 ' + (+w.top10).toFixed(0) + '%', w.top10 < 25 ? 'ok' : '');
@@ -1952,25 +2336,32 @@ function monUI(box, opts) {
     if (w.cto) tag('CTO');
     tag(w.dexAt ? 'DEX ' + Math.max(0, Math.round((Date.now() - w.dexAt) / 1000)) + 's' : 'page only', w.dexAt ? '' : 'warn');
     tag('seen ' + Math.max(0, Math.round((Date.now() - (w.seen || w.first)) / 1000)) + 's ago');
-    if (opts.site === 'photon' && w.mint) { const g = el('a', '', 'GMGN ↗'); g.href = 'https://gmgn.ai/sol/token/' + w.mint; g.target = '_blank'; g.rel = 'noopener'; tags.push(g); }
     if (w.mint) { const b = el('button', '', 'CA'); b.type = 'button'; b.title = 'Copy the contract address ' + w.mint; b.onclick = e => { e.stopPropagation(); opts.copy(w.mint); b.textContent = 'copied'; setTimeout(() => { b.textContent = 'CA'; }, 1200); }; tags.push(b); }
     c.tags.replaceChildren(...tags);
     return c.root;
   }
   function render(force) {
     if (box.hidden || box.closest('[hidden]')) return;
-    const all = M.list(), rows = all.filter(keep).slice(0, 25), s = M.stats(), waking = all.filter(w => w.ev.wake).length;
+    const all = M.list(), rows = all.filter(keep).slice(0, 25), s = M.stats(), waking = all.filter(w => w.ev.wake).length, pst = M.paper(), hotW = M.hot();
+    paperSet = new Set(pst.open.map(p => p.mint));
     title.textContent = 'Monitor · ' + s.priced + ' watched · ' + waking + ' waking';
     // While the pointer is on the list only the numbers change: cards do not move or vanish under the cursor.
     if (inside && !force) { for (const w of all) if (cards.has(w.key) && cards.get(w.key).root.isConnected) card(w); }
     else { const top = list.scrollTop; list.replaceChildren(...rows.map(card)); list.scrollTop = top; for (const k of [...cards.keys()]) if (!cards.get(k).root.isConnected) cards.delete(k); }
-    note.textContent = [said, inside && !force ? 'Order is paused while the pointer is on the list.' : '', !rows.length ? (all.length ? 'No coin matches this filter right now (' + all.length + ' pass the safety filter).' : s.coins ? s.coins + ' coins seen, none with a market cap that passes the safety filter yet.' : opts.site === 'photon' ? 'Waiting for rows: open Memescope or Discover, or press Refresh.' : 'Waiting for rows: open GMGN Trenches or New Pairs, or press Refresh.') : ''].filter(Boolean).join(' ');
+    note.textContent = [said, hotW.length ? 'Hot themes: ' + hotW.map(h => h.word + ' (' + h.n + ')').join(', ') + '.' : '', inside && !force ? 'Order is paused while the pointer is on the list.' : '', !rows.length ? (all.length ? 'No coin matches this filter right now (' + all.length + ' pass the safety filter).' : s.coins ? s.coins + ' coins seen, none with a market cap that passes the safety filter yet.' : opts.site === 'photon' ? 'Waiting for rows: open Memescope or Discover, or press Refresh.' : 'Waiting for rows: open GMGN Trenches or New Pairs, or press Refresh.') : ''].filter(Boolean).join(' ');
     note.hidden = !note.textContent;
     const b = M.board(), line = (label, x) => { const d = el('div'), f = (m, r) => r.n ? m + ' min: median ' + sg(r.median) + ', ' + Math.round(r.up) + '% higher' + (r.big >= 1 ? ', ' + Math.round(r.big) + '% up 50%+' : '') + ' (' + r.n + ')' : m + ' min: none checked yet';
       d.append(el('b', '', label + ' '), f(10, x[10]) + ' · ' + f(30, x[30])); return d; };
     const few = b.wake[10].n < 100 || b.ctl[10].n < 100;
     board.replaceChildren(el('span', 'lbl', 'Scoreboard · what flagged coins did next'), line('Flagged waking:', b.wake), line('Seen, not flagged:', b.ctl),
       el('div', '', (few ? 'Too few to judge yet (about 100 of each needed). ' : '') + 'If the two lines look the same, the flag adds nothing. Change in market cap, from DEX Screener; coins it does not list are left out.'));
+    // 4.9.6: the browser paper trader and the winner-wallet list.
+    { const tz = new Date().getTimezoneOffset(), st = VTCore.dayStats(pst.closed, Date.now(), tz), days = new Map();
+      for (const x of pst.closed) { const d = VTCore.dayIndex(x.t, tz); days.set(d, (days.get(d) || 0) + x.pnl); }
+      const green = [...days.values()].filter(v => v > 0).length, wv = M.winners(), sol = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3) + ' SOL';
+      const d1 = el('div'); d1.append(el('b', '', 'Paper (browser): '), 'today ' + sol(st.pnl) + ', ' + st.n + ' closed · ' + pst.open.length + ' open · bankroll ' + pst.bank.toFixed(2) + ' SOL (' + sg(100 * (pst.bank / pst.start - 1)) + ') · green days ' + green + '/' + days.size);
+      const d2 = el('div'); d2.append(el('b', '', 'Winner wallets: '), wv.proven + ' proven (2+ wins) of ' + wv.wallets + ' learned from ' + wv.learned + ' coins · Helius calls this hour ' + wv.calls);
+      board.append(el('span', 'lbl', 'Paper trades and winner wallets (4.9.6)'), d1, d2, el('div', '', 'Paper: strong coins only, the bot’s exits on market cap, flat 2.5% cost a side, runs while a GMGN or Photon tab is open. Rough, not the server bot.')); }
     const a = M.aiBoard();
     if (a.pick.seen) { const f = (m, r) => r.n ? (m === 60 ? '1 h' : '4 h') + ': median ' + sg(r.median) + ', ' + Math.round(r.up) + '% higher' + (r.rug >= 1 ? ', ' + Math.round(r.rug) + '% down 80%+' : '') + ' (' + r.n + ')' : (m === 60 ? '1 h' : '4 h') + ': none checked yet';
       const ln = (label, x) => { const d = el('div'); d.append(el('b', '', label + ' '), f(60, x[60]) + ' · ' + f(240, x[240])); return d; };
@@ -2707,7 +3098,7 @@ const PANEL_CSS = String.raw`/* ================================================
   #vts-root .dial .side{font-size:7.5px;letter-spacing:0;padding:2px 4px}
 }
 /* ===================== 4.9: verdict bar, Scan tab, small additions ===================== */
-#vts-root .brand::after{content:"4.9.4"}
+#vts-root .brand::after{content:"4.9.6"}
 #vts-root .tabs button{letter-spacing:.09em;padding-left:2px;padding-right:2px}
 #vts-root .regime{flex:none;padding:2px 6px;border-radius:5px;border:1px solid var(--line2);font:800 9px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 #vts-root .regime.hot{border-color:var(--buy-line);background:var(--buy-bg);color:var(--buy)}
@@ -2779,6 +3170,7 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
     <div class="venue"><button class="mint" data-vts="mint-copy" title="Copy contract address" hidden><span data-vts="mint"></span><svg class="i" aria-hidden="true"><use href="#vts-i-copy"/></svg></button><span class="vtags" data-vts="venue"></span></div>
   </div>
   <div class="vx scan" data-vts="vx" hidden><div class="vx-top"><span data-vts="vx-title">Scanning…</span><span class="vx-badge" data-vts="vx-badge"></span></div><div class="vx-why" data-vts="vx-why"></div><div class="vx-tele" data-vts="vx-tele"></div><div class="vx-rec" data-vts="vx-rec"></div></div>
+  <div class="tools" data-vts="tools" hidden></div>
   <div class="hero">
     <div class="band"><span class="ti" aria-hidden="true"><svg class="i t-buy" aria-hidden="true"><use href="#vts-i-up"/></svg><svg class="i t-sell" aria-hidden="true"><use href="#vts-i-down"/></svg><svg class="i t-caution" aria-hidden="true"><use href="#vts-i-warn"/></svg><svg class="i t-wait" aria-hidden="true"><use href="#vts-i-pause"/></svg><svg class="i t-unk" aria-hidden="true"><use href="#vts-i-unk"/></svg></span><span class="bt"><span data-vts="state">Unknown</span><span class="sub"><b class="fresh" data-vts="fresh" hidden></b><span data-vts="momentum"></span><span data-vts="state-why" hidden></span></span></span><span class="clock" data-vts="clock" title="time since the alert"><span class="lbl">Since alert</span><b><svg class="i" aria-hidden="true"><use href="#vts-i-clock"/></svg><span data-vts="since">—</span></b></span></div>
     <div class="score cockpit">
@@ -2862,6 +3254,21 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
     <label class="check"><span><b>Switch tabs with the page</b><small>Scan on GMGN list pages, Live on a coin page</small></span><input type="checkbox" data-vts="autotab-on"></label>
     <label class="check"><span><b>Quick-trade hotkeys (experimental)</b><small class="warnc">Alt+1/2/3 press GMGN’s buy buttons, Alt+Q/W/E its sell buttons. The buttons are found by their text and a wrong match is a real trade. Off by default</small></span><input type="checkbox" data-vts="hotkeys-on"></label>
   </div>
+  <div class="sect"><span class="lbl">4.9.6 · tools, alerts, paper</span></div>
+  <div class="set">
+    <label class="check"><span><b>Coin tools</b><small>Under the verdict bar: bot rules, mint check, can-I-sell, slippage + priority fee, organic volume, exit coach, daily limits</small></span><input type="checkbox" data-vts="tools-on"></label>
+    <label class="check"><span><b>Exit coach on Telegram</b><small>“Sell half / sell all” from your exit rules, also on Telegram</small></span><input type="checkbox" data-vts="coach-tg"></label>
+    <label class="check"><span><b>Keep scanning when the tab is hidden</b><small>The monitor keeps reading GMGN / Photon lists in a background tab</small></span><input type="checkbox" data-vts="bg-on"></label>
+    <label class="check"><span><b>Monitor alerts</b><small>Desktop notification when a coin turns strong (score, winner wallets, VolTrak call, second leg, graduation run, holders fast, hot theme). Once per coin per 30 min, 20 an hour at most</small></span><input type="checkbox" data-vts="alert-on"></label>
+    <label class="check"><span><b>Alert sound</b><small>A short beep with each alert</small></span><input type="checkbox" data-vts="alert-sound"></label>
+    <label class="check"><span><b>Alerts on Telegram</b><small>Uses the Telegram bot set up below</small></span><input type="checkbox" data-vts="alert-tg"></label>
+    <label class="check"><span><b>Winner wallets</b><small>Learns early buyers of coins that doubled, then looks for them on new coins. Uses Helius credits (capped per hour below)</small></span><input type="checkbox" data-vts="win-on"></label>
+    <label class="check"><span><b>Browser paper trader</b><small>Paper trades strong monitor coins with the bot’s exits while a GMGN or Photon tab is open. No real money</small></span><input type="checkbox" data-vts="paper-on"></label>
+  </div>
+  <div class="grid2 field"><label><span class="lbl">Alert: minimum score</span><input data-vts="alert-score" type="number" min="1" max="10" step="1"></label><label><span class="lbl">Helius calls / hour (winner wallets)</span><input data-vts="win-cap" type="number" min="0" step="10"></label></div>
+  <div class="grid2 field"><label><span class="lbl">Your bankroll (SOL) · daily limits</span><input data-vts="disc-bank" type="number" min="0" step="any"></label><label><span class="lbl">Daily loss limit %</span><input data-vts="disc-loss" type="number" min="1" max="100" step="any"></label></div>
+  <div class="grid2 field"><label><span class="lbl">Max trades per day</span><input data-vts="disc-max" type="number" min="1" step="1"></label><label><span class="lbl">Exit style</span><select data-vts="exit-style"><option value="runner">Runner: −25% stop, half at +40%, 25% trail, 4 h</option><option value="steady">Steady: −20% stop, 70% at +30%, 15% trail, 2 h</option></select></label></div>
+  <label class="field"><span class="lbl">Photon card click</span><select data-vts="photon-click"><option value="gmgn">Open the coin on GMGN (new tab)</option><option value="ca">Copy the contract address</option></select></label>
   <label class="field"><span class="lbl">Your trade size (SOL) · for the exit-cost quote</span><input data-vts="trade-sol" type="number" min="0.001" step="any"></label>
   <div class="grid2 field"><label><span class="lbl">Platform fee per side</span><span class="pct"><input data-vts="fee-pct" type="number" min="0" step="any"></span></label><label><span class="lbl">Priority fee + tip (SOL)</span><input data-vts="fee-sol" type="number" min="0" step="any"></label></div>
   <p class="note">For the all-in round trip. The Jupiter quote covers pool fees and price impact only. GMGN takes about 1% per side; the priority fee and tip are in your GMGN trade preset and are charged per trade, so on a small buy they can cost more than everything else.</p>
@@ -3324,7 +3731,7 @@ function start() {
     $('split-sell').textContent=dexOnly&&snapshot?snapshot.sells5m+' sells ▼':sw?usd(sw.sellUsd)+' · '+(sw.sells??'—')+' sells ▼':'';
     $('basis').textContent=a.basis||'no data yet';$('basis').title=a.basis?'Buy share basis: '+a.basis:'';
     renderPos(c,now,Lf?.price??snapshot?.price??null);renderEdge();
-    const rv=rugView(c,now), ls=liveScore(rv,vb,now,move);ls.vx=vxVerdict(ls,a,c,move,mc,now);renderChecks(c,now,rv,ls);renderVx(ls,c,now,mc,share,venueTags);gmSnapshot(c,ls,now);
+    const rv=rugView(c,now), ls=liveScore(rv,vb,now,move);ls.vx=vxVerdict(ls,a,c,move,mc,now);renderChecks(c,now,rv,ls);renderVx(ls,c,now,mc,share,venueTags);renderTools(ls,c,now,mc);gmSnapshot(c,ls,now);
     if(current)vxDex(current,c?.symbol||ls.scan?.symbol);
     const grade=renderGrade(ls.score,rv);
     if(c&&grade)latMark(c.mint,'grade');
@@ -4292,6 +4699,173 @@ function start() {
       size_cap_sol:safe,updated_at:new Date(now).toISOString()};
       pw.__VTS48_CURRENT__=typeof cloneInto==='function'?cloneInto(o,pw):o;}catch(_){}
   }
+  // ============ 4.9.6: coin-page tools ============
+  // Bot rules (the paper bot's own filters), mint settings, can-I-sell, slippage + priority fee, organic volume, the exit
+  // coach for coins you hold, and your daily limits. Read-only: nothing here places a trade.
+  const toolsOn=()=>get('toolsOn',true), PUMP_PROG='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
+  let tl={mintBusy:false,feeAt:0,feeBusy:false,fee:null,orgBusy:false,orgAt:0,org:null,key:'',inp:null,px:{at:0,map:{}},coachAt:0};
+  (()=>{const st=document.createElement('style');st.textContent=`
+#vts-root .tools{margin:8px 0;padding:8px 10px;border:1px solid var(--line2,#2b3848);border-radius:10px;background:var(--card,#10161e);display:grid;gap:5px;font-size:12px;line-height:1.35}
+#vts-root .tools .tr{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+#vts-root .tools .tk{flex:none;min-width:58px;font:700 10px/1.2 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#9eadbf)}
+#vts-root .tools .tv{flex:1;min-width:0}
+#vts-root .tools .ok{color:var(--buy,#2ee88f)}#vts-root .tools .bad{color:var(--sell,#ff5468);font-weight:700}#vts-root .tools .warn{color:var(--warn,#ffc43d)}#vts-root .tools .dim{color:var(--muted,#9eadbf)}
+#vts-root .tools button{padding:3px 8px;font-size:11px;border-radius:6px;margin-left:4px}
+#vts-root .tools input{width:72px;padding:3px 5px;font-size:11px}
+#vts-root .tools .coach{display:grid;gap:3px;padding:6px 8px;border-radius:8px;border:1px solid var(--line2,#2b3848)}
+#vts-root .tools .coach.sell{border-color:var(--sell,#ff5468);background:rgba(255,84,104,.08)}
+#vts-root .tools.stop{border-color:var(--sell,#ff5468);background:rgba(255,84,104,.06)}`;document.head.appendChild(st);})();
+  // -- mint settings: one Helius read per coin, kept a day --
+  const mintCache=()=>get('mintInfo',{});
+  function mintInfoOf(mint){const m=mintCache()[mint];return m&&Date.now()-m.at<86400000?m.r:undefined;}
+  async function mintTick(){
+    if(!toolsOn()||!current||tl.mintBusy||!rpcUrl()||mintInfoOf(current)!==undefined)return;
+    const mint=current;tl.mintBusy=true;
+    try{const r=await rpcCall('getAccountInfo',[mint,{encoding:'jsonParsed',commitment:'confirmed'}]);
+      if(!r.error){const c=mintCache();c[mint]={at:Date.now(),r:VTCore.mintRisk(r.data?.result?.value)||{bad:[],warn:['mint account could not be read']}};
+        const ks=Object.keys(c);if(ks.length>400)for(const k of ks.sort((a,b)=>c[a].at-c[b].at).slice(0,ks.length-400))delete c[k];set('mintInfo',c);}}
+    finally{tl.mintBusy=false;soon();}
+  }
+  // -- priority fee estimate (Helius), every 60 s for the coin on screen --
+  async function feeTick(){
+    if(!toolsOn()||!current||tl.feeBusy||!rpcUrl()||(tl.fee?.mint===current&&Date.now()-tl.feeAt<60000))return;
+    tl.feeBusy=true;tl.feeAt=Date.now();const mint=current;
+    try{const r=await rpcCall('getPriorityFeeEstimate',[{accountKeys:[mint,PUMP_PROG],options:{includeAllPriorityFeeLevels:true}}]);
+      const L=r.data?.result?.priorityFeeLevels;tl.fee=L?{mint,levels:L}:{mint,err:r.error||'no estimate'};}
+    finally{tl.feeBusy=false;soon();}
+  }
+  // -- organic volume: funders of the 20 biggest wallets of the last 5 min (3 lookups per 8 s, cached) --
+  async function orgTick(){
+    if(!toolsOn()||!current||tl.orgBusy||!rpcUrl()||!live||live.mint!==current||Date.now()-tl.orgAt<8000)return;
+    tl.orgAt=Date.now();const now=Date.now(), mint=current, tr=live.trades.filter(t=>now-t.at<=300000&&t.wallet), vol=new Map();
+    for(const t of tr)vol.set(t.wallet,(vol.get(t.wallet)||0)+(t.usd||0));
+    const top=[...vol].sort((a,b)=>b[1]-a[1]).slice(0,20).map(x=>x[0]), cache=get('funders',{}), todo=top.filter(w=>!(w in cache)).slice(0,3);
+    if(todo.length){tl.orgBusy=true;try{for(const w of todo){const f=await funderLookup(w,null);if(f&&!f.error)cache[w]=f.funder||null;}
+      const ks=Object.keys(cache);if(ks.length>4000)for(const k of ks.slice(0,ks.length-4000))delete cache[k];set('funders',cache);}finally{tl.orgBusy=false;}}
+    const known=top.filter(w=>w in cache), fm=new Map(known.map(w=>[w,cache[w]]));
+    tl.org={mint,res:top.length>=5&&known.length>=Math.min(8,top.length)?VTCore.organicShare(tr.filter(t=>fm.has(t.wallet)),fm):null,checked:known.length,of:top.length};soon();
+  }
+  // -- exit coach: positions you hold, checked against the agreed exits; alerts here, on the desktop and on Telegram --
+  const coachGet=()=>get('coach',{open:[],closed:[]}), coachPol=()=>VTCore.BOT_EXITS[get('exitStyle','runner')]||VTCore.BOT_EXITS.runner;
+  const REASON={stop:'stop loss hit',trail:'trailing stop hit (off the high)',noMove:'no real move in time',maxHold:'time limit reached',rug:'price crashed 60%+ in a minute (rug)'};
+  const discGet=()=>get('disc',{trades:[],entries:[]});
+  function discLog(x,entry){const d=discGet();if(x)d.trades=[...(d.trades||[]),x].slice(-500);if(entry)d.entries=[...(d.entries||[]),entry].slice(-500);set('disc',d);}
+  function discNow(now=Date.now()){
+    const tz=new Date().getTimezoneOffset(), cfg={bankroll:Math.max(0,+get('discBank',0)||0),lossCap:Math.max(0,+get('discLoss',10)||10)/100,maxTrades:Math.max(1,+get('discMax',15)||15)};
+    const d=discGet(), st=VTCore.dayStats(d.trades,now,tz);st.n=(d.entries||[]).filter(t=>VTCore.dayIndex(t,tz)===VTCore.dayIndex(now,tz)).length;
+    return {cfg,st,d:VTCore.discipline(cfg,st)};
+  }
+  function coachAdd(mint,sym,price,t,size,auto){
+    const c=coachGet();if(!(price>0)||c.open.some(p=>p.mint===mint)||(auto&&(c.dismissed||[]).includes(mint)))return false;
+    c.open.push({mint,sym:sym||null,entryPrice:price,entryT:t,size:size>0?size:+get('tradeSol',0.1)||0.1,auto:!!auto,s:VTCore.exitNew(t,price),lastPrice:price,lastAt:t,said:[],partSold:null});
+    set('coach',c);discLog(null,t);return true;
+  }
+  function coachClose(mint,price,log=true){
+    const c=coachGet(),i=c.open.findIndex(p=>p.mint===mint);if(i<0)return;const p=c.open.splice(i,1)[0];
+    c.dismissed=[...(c.dismissed||[]).filter(m=>m!==mint),mint].slice(-50); // not picked up again from your wallet's fills
+    if(log){const fee=Math.max(0,+get('feePct',1)||0)/100, fs=Math.max(0,+get('feeSol',0)||0), f=p.partSold?.frac||0, px=price>0?price:p.lastPrice;
+      const back=p.size*(1-fee)*(1-fee)*((f?f*p.partSold.price:0)+(1-f)*px)/p.entryPrice, pnl=back-p.size-fs*(f?3:2);
+      c.closed=[...(c.closed||[]),{mint,sym:p.sym,t:Date.now(),pnl,ret:pnl/p.size,entryT:p.entryT}].slice(-300);discLog({t:Date.now(),pnl,sym:p.sym,mint});}
+    set('coach',c);
+  }
+  function curPrice(){const t=live&&live.mint===current&&live.trades.length?live.trades.reduce((a,b)=>!a||b.at>=a.at?b:a,null):null;return t?.price>0&&Date.now()-t.at<60000?t.price:snapshot?.price>0?snapshot.price:null;}
+  async function coachPrices(){
+    const c=coachGet();if(!c.open.length||Date.now()-tl.px.at<20000)return;tl.px.at=Date.now();
+    const mints=c.open.map(p=>p.mint).filter(m=>m!==current).slice(0,30);if(!mints.length)return;
+    const r=await http('https://api.dexscreener.com/tokens/v1/solana/'+mints.join(',')), map={};
+    if(Array.isArray(r.data))for(const p of r.data){const m=p?.baseToken?.address,px=VTCore.number(p?.priceUsd),liq=VTCore.number(p?.liquidity?.usd)||0;if(m&&px>0&&(!map[m]||liq>=map[m].liq))map[m]={px,liq,at:Date.now()};}
+    tl.px.map={...tl.px.map,...map};
+  }
+  function coachStep(now){
+    const c=coachGet();if(!c.open.length)return;
+    const pol=coachPol(), cur=curPrice();let changed=false;
+    for(const p of c.open){
+      if(!p.s.open&&p.said.includes('exit'))continue;
+      const q=tl.px.map[p.mint], px=p.mint===current?cur:q&&now-q.at<60000?q.px:null;
+      if(px>0){p.lastPrice=px;p.lastAt=now;changed=true;}
+      const evs=px>0?VTCore.exitStep(p.s,now,px,pol):(VTCore.exitClock(p.s,now,pol)?[{type:'exit',t:p.s.exitT,reason:p.s.reason}]:[]);
+      for(const e of evs){
+        const key=e.type==='partial'?'partial':'exit';if(p.said.includes(key))continue;p.said.push(key);changed=true;
+        const name='$'+(p.sym||p.mint.slice(0,4)), m=(p.lastPrice/p.entryPrice-1)*100, title=(e.type==='partial'?'SELL '+Math.round(pol.tpFrac*100)+'% · ':'SELL ALL · ')+name;
+        const text=(e.type==='partial'?'+'+Math.round(pol.tp*100)+'% reached: your rule takes profit here':REASON[e.reason]||e.reason)+' · now '+signed(m,1)+'% vs your entry';
+        try{GM_notification({title:'Exit coach · '+title,text,timeout:20000,onclick:()=>window.open(VTCore.gmgnURL(p.mint),'_blank')});}catch(_){}
+        if(get('coachTg',true)&&tgReady())tgSend('Exit coach · '+title+'\n'+text+'\n'+VTCore.gmgnURL(p.mint));
+        if(p.mint===current)flash();
+      }
+    }
+    if(changed)set('coach',c);
+  }
+  function toolsTick(){if(!GMGN)return;mintTick();feeTick();orgTick();coachPrices().catch(()=>{});const now=Date.now();if(now-tl.coachAt>=5000){tl.coachAt=now;coachStep(now);}}
+  function createdOf(mint){const L=rugLive.get(mint);if(L?.S?.createSec!=null)return L.S.createSec*1000;
+    const ip=gmS.mint===mint?gmS.parts.info:null,info=(Array.isArray(ip?.data?.data)?ip.data.data:[])[0]||{},v=VTCore.number(info.creation_timestamp??info.open_timestamp??info.created_timestamp);return v>0?(v<1e12?v*1000:v):null;}
+  function renderTools(ls,c,now,mc){
+    const box=$('tools');if(!box)return;
+    if(!toolsOn()||!current){box.hidden=true;return;}
+    box.hidden=false;
+    const rows=[],keyParts=[], row=(k,parts,cls)=>{const r=node('div','tr'+(cls?' '+cls:''));const v=node('span','tv');v.append(...parts.map(x=>typeof x==='string'?document.createTextNode(x):x));r.append(node('span','tk',k),v);rows.push(r);keyParts.push(k+':'+r.textContent);return r;}, sp=(t,cls)=>node('span',cls||'',t);
+    const G=gmFresh(now), price=curPrice(), D=discNow(now), hasKey=!!rpcUrl();
+    // Daily limits first: when hit, nothing else matters today.
+    const sol=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(3)+' SOL';
+    if(D.d.blocked)row('Today',[sp('STOP FOR TODAY: '+(D.d.blocked==='loss'?'daily loss limit hit ('+sol(D.st.pnl)+')':'trade limit reached ('+D.st.n+')'),'bad')]);
+    else row('Today',[sp(sol(D.st.pnl),D.st.pnl>0?'ok':D.st.pnl<0?'warn':''),' · '+D.st.n+'/'+D.cfg.maxTrades+' trades'+(D.d.capSol!=null?' · stops at '+sol(D.d.capSol):' · set your bankroll in Settings for the loss limit')]);
+    // Bot rules.
+    const mi=mintInfoOf(current), dev=gmS.mint===current&&gmS.exits.some(e=>e.role==='dev'&&now-e.at<600000)?0.5:G?.devStatus==='creator_close'?1:G?.devPct!=null?0:null;
+    const f=VTCore.botFeatures({trades:live&&live.mint===current?live.trades:[],now,createdAt:createdOf(current),mcUsd:mc,holders:G?.holders,top10Pct:G?.top10,devPct:G?.devPct,bundlerPct:G?.bundlerPct,devSoldFrac:dev,organicShare:tl.org?.mint===current?tl.org.res?.share??null:null,solUsd});
+    const bd=VTCore.botDecide(f,{pad:ls.vx?.pad||null,mintInfo:mi&&'mintAuthority' in mi?mi:null}), lab=n=>(VTCore.BOT_FILTERS.find(x=>x[0]===n)||[n,n])[1];
+    const br=row('Bot',bd.buy?[sp('BUY: passes every paper-bot rule','ok')]:[sp('NO','bad'),' · '+[...bd.vetoes.map(v=>v.replace('ext:','')),...bd.fails.map(lab)].slice(0,3).join(', ')+(bd.unknown.length?(bd.vetoes.length+bd.fails.length?' · ':'')+'no data: '+bd.unknown.map(n=>n==='mint'?'mint check':lab(n)).slice(0,3).join(', '):'')]);
+    br.title=[...bd.results.map(r=>(r.status==='pass'?'✓ ':r.status==='fail'?'✕ ':'? ')+r.label),(mi?'✓ ':'? ')+'mint settings',...bd.vetoes.map(v=>'✕ '+v)].join('\n')+'\n\nThe paper bot’s own rules (untested until its paper results are in).';
+    // Mint settings.
+    if(!hasKey)row('Mint',[sp('add a Helius key in Settings to check mint / freeze authority and token traps','dim')]);
+    else if(mi===undefined)row('Mint',[sp('checking…','dim')]);
+    else if(mi.bad?.length)row('Mint',[sp('⚠ '+mi.bad.join(' · '),'bad')]);
+    else row('Mint',[sp('✓ mint and freeze revoked, no token traps','ok'),...(mi.warn?.length?[' · '+mi.warn.join(' · ')]:[])]);
+    // Can I sell? (the Jupiter round trip the panel already runs)
+    const jr=jupS.mint===current?jupS.res:null;
+    if(!get('jupOn',true))row('Sell',[sp('exit-cost quotes are off in Settings','dim')]);
+    else if(!jr)row('Sell',[sp('checking the sell route…','dim')]);
+    else if(jr.noRoute==='sell')row('Sell',[sp('⚠ NO SELL ROUTE on Jupiter while a buy route exists: possible honeypot. Test with a tiny sell first.','bad')]);
+    else if(jr.noRoute)row('Sell',[sp('no Jupiter route yet (new coin): unknown, not unsellable','warn')]);
+    else row('Sell',[sp(jr.roundTrip>=15?'⚠ bad exit: ':'✓ can sell · ',jr.roundTrip>=15?'bad':'ok'),'round trip −'+Math.max(0,jr.roundTrip).toFixed(1)+'% at '+jr.size+' SOL']);
+    // Slippage and priority fee.
+    const size=Math.max(0.001,+get('tradeSol',0.1)||0.1), liq=snapshot?.liquidity??G?.liquidity??null, migrated=ls.vx?.migrated;
+    const x=solUsd>0?(migrated?(liq>0?liq/2/solUsd:null):(mc>0?VTCore.pumpReserves(mc/solUsd).vSol:null)):null;
+    const tr=live&&live.mint===current?live.trades:[], plan=x?VTCore.slipPlan({x,size,sigma:VTCore.tapeSigma(tr,now)||0,q:VTCore.tapeCrowd(tr,now,'buy',solUsd)}):null;
+    const lv=tl.fee?.mint===current?tl.fee.levels:null, feeTxt=lv?' · priority: medium '+(lv.medium*1.2e-10).toFixed(5)+' SOL, high '+(lv.high*1.2e-10).toFixed(5)+' SOL':'';
+    if(!plan)row('Slippage',[sp('waiting for price and pool data','dim'),feeTxt]);
+    else if(plan.skip)row('Slippage',[sp('SKIP: too crowded right now (would need ~'+(plan.s*100).toFixed(1)+'%, cap '+(plan.cap*100).toFixed(0)+'%)','bad'),feeTxt]);
+    else row('Slippage',[sp('~'+(plan.s*100).toFixed(1)+'%','ok'),' at '+size+' SOL (your own impact '+(plan.impact*100).toFixed(1)+'% incl. fee)'+feeTxt]);
+    // Organic volume.
+    const o=tl.org?.mint===current?tl.org:null;
+    if(!hasKey)row('Organic',[sp('needs a Helius key','dim')]);
+    else if(!o||!o.res)row('Organic',[sp('checking who funded the biggest wallets ('+(o?o.checked+'/'+o.of:'0')+')','dim')]);
+    else row('Organic',[sp(Math.round(o.res.share*100)+'%',o.res.share>=0.6?'ok':'bad'),' of 5-min volume after removing funding-cluster round trips · '+o.checked+' of the top '+o.of+' wallets checked']);
+    // Exit coach.
+    const C=coachGet(), mine=C.open.find(p=>p.mint===current), pol=coachPol();
+    if(myWallet&&live&&live.mint===current&&!mine){const pp=VTCore.position(live.mine,price,true);if(pp?.open&&pp.avg>0&&solUsd>0)coachAdd(current,c?.symbol||ls.scan?.symbol||snapshot?.symbol,pp.avg,pp.entryAt||now,pp.usdIn/solUsd,true);}
+    const coachEls=[];
+    for(const p of [...C.open].sort((a,b)=>(b.mint===current)-(a.mint===current))){
+      const m=(p.lastPrice/p.entryPrice-1)*100, lev=VTCore.exitLevels(p.s,pol), said=p.said.includes('exit'), part=p.said.includes('partial')&&!p.partSold;
+      const box2=node('div','coach'+(said||part?' sell':'')), top=node('div','tr');
+      top.append(sp('$'+(p.sym||p.mint.slice(0,4)),''),sp(' '+signed(m,1)+'%',m>=0?'ok':'bad'),sp(' · peak '+signed((p.s.peakM-1)*100,0)+'% · '+Math.round((now-p.entryT)/60000)+' min'+(p.auto?' · from your wallet':''),'dim'));
+      const nx=said?sp('RULES SAY SELL ALL: '+(REASON[p.s.reason]||p.s.reason),'bad'):part?sp('RULES SAY SELL '+Math.round(pol.tpFrac*100)+'% NOW (+'+Math.round(pol.tp*100)+'%)','bad')
+        :sp('stop '+signed(pol.stop*100)+'%'+(lev.tp?' · take '+Math.round(pol.tpFrac*100)+'% at +'+Math.round(pol.tp*100)+'%':'')+(lev.trail?' · trail stop '+signed((lev.trail/p.entryPrice-1)*100,0)+'%':'')+(lev.noMoveAt?' · needs +'+Math.round(pol.earlyNeed*100)+'% by '+mmss(lev.noMoveAt-now):'')+' · out by '+mmss(lev.maxAt-now),'dim');
+      const btns=node('div','tr'), b=(t,fn)=>{const e=node('button','',t);e.type='button';e.onclick=fn;btns.append(e);};
+      if(!p.partSold)b('Sold '+Math.round(pol.tpFrac*100)+'%',()=>{const c2=coachGet(),q=c2.open.find(x=>x.mint===p.mint);if(q){q.partSold={price:q.lastPrice,frac:pol.tpFrac,t:Date.now()};set('coach',c2);}render();});
+      b('Sold all',()=>{coachClose(p.mint,p.mint===current?curPrice():p.lastPrice);render();});
+      b('✕',()=>{coachClose(p.mint,null,false);render();});
+      if(p.mint!==current){const a=node('button','','Open');a.type='button';a.onclick=()=>openToken(p.mint);btns.append(a);}
+      box2.append(top,nx,btns);coachEls.push(box2);keyParts.push(box2.textContent);
+    }
+    if(!mine){const r=row('Coach',[sp(price>0?'Bought this coin? ':'No price yet','dim')]);if(price>0){const b=node('button','','I’m in at '+usd(price*(G?.supply||1e9))+' MC');b.type='button';b.title='Starts the exit coach at the current price ('+(+get('tradeSol',0.1)||0.1)+' SOL, your trade size)';b.onclick=()=>{coachAdd(current,c?.symbol||ls.scan?.symbol||snapshot?.symbol,curPrice(),Date.now(),+get('tradeSol',0.1)||0.1,false);render();};r.lastChild.append(b);}}
+    // A persistent row for logging trades the coach didn't see (kept across renders so typing isn't lost).
+    if(!tl.inp){const r=node('div','tr'),i=node('input'),b=node('button','','Log trade');i.type='number';i.step='any';i.placeholder='P&L SOL';b.type='button';
+      b.onclick=()=>{const v=+i.value;if(!Number.isFinite(v)||i.value==='')return;const t=Date.now();discLog({t,pnl:v,sym:null,mint:null},t);i.value='';render();};
+      r.append(node('span','tk','Log'),i,b);tl.inp=r;}
+    box.classList.toggle('stop',!!D.d.blocked);
+    if(D.d.blocked&&vxOn()){const t=$('vx-title');if(t&&!/^⛔ DAILY LIMIT/.test(t.textContent))t.textContent='⛔ DAILY LIMIT HIT · '+t.textContent;}
+    const key=keyParts.join('|')+'|'+C.open.length;
+    if(key!==tl.key){tl.key=key;box.replaceChildren(...rows,...coachEls,tl.inp);}
+  }
   // Header pill: how the last 10 calls stood 10 minutes after their alert. A description, not a forecast.
   function renderRegime(now){
     if(now-regime.at<10000)return;regime.at=now;
@@ -4301,6 +4875,11 @@ function start() {
     e.textContent='10M '+up+'/'+rows.length;e.className='regime '+(rate>=45?'hot':rate<=20?'cold':'');
     e.title='Of the last '+rows.length+' calls, '+up+' were at or above the call price 10 min later ('+rate+'%). A description of recent calls, not a forecast.';
   }
+  for(const [k,key,def] of [['tools-on','toolsOn',true],['coach-tg','coachTg',true],['bg-on','mon.bgOn',true],['alert-on','mon.alertOn',true],['alert-sound','mon.alertSound',true],['alert-tg','mon.alertTg',true],['win-on','mon.winOn',true],['paper-on','mon.paperOn',true]]){
+    const e=$(k);if(!e)continue;e.checked=get(key,def);e.onchange=()=>{set(key,e.checked);render();};}
+  for(const [k,key,def,min] of [['alert-score','mon.alertScore',6,1],['win-cap','mon.winCap',200,0],['disc-bank','discBank',0,0],['disc-loss','discLoss',10,1],['disc-max','discMax',15,1]]){
+    const e=$(k);if(!e)continue;e.value=get(key,def);e.onchange=()=>{const v=+e.value;if(Number.isFinite(v)&&v>=min)set(key,v);else e.value=get(key,def);render();};}
+  for(const [k,key,def] of [['exit-style','exitStyle','runner'],['photon-click','photonClick','gmgn']]){const e=$(k);if(!e)continue;e.value=get(key,def);e.onchange=()=>{set(key,e.value);render();};}
   for(const [k,key,def] of [['vx-on','vxOn',true],['shield-on','shieldOn',true],['briefing-on','briefingOn',true],['guard-on','guardOn',true],['hotkeys-on','hotkeysOn',false],['score-on','mon.scoreOn',true],['autotab-on','autoTab',true]]){
     $(k).checked=get(key,def);$(k).onchange=()=>{set(key,$(k).checked);render();};}
   for(const d of root.querySelectorAll('details.vxd')){d.open=!vxOn()||get('open.'+d.dataset.vts,false);d.addEventListener('toggle',()=>{if(vxOn())set('open.'+d.dataset.vts,d.open);});}
@@ -4883,7 +5462,7 @@ function start() {
         }else if(pp)marketDisconnect();
         if(current&&live.mint===current&&!live.fill)backfillTrades(current);
         if(current)latMark(current,'open');
-        recordBots();rugAuto();rugCatchTick();gmTick();jupTick();rcTick();poll();pollFlow();render();
+        recordBots();rugAuto();rugCatchTick();gmTick();jupTick();rcTick();toolsTick();poll();pollFlow();render();
       }finally{ticking=false;}
     }
     // Short delay lets a duplicated tab learn it needs a fresh ID before it can act as the receiver.

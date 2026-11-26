@@ -5,12 +5,16 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 4.9.4** (`voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+- **Userscript 4.9.6** (`voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
   - Discord → GMGN handoff, live panel, chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab,
     Photon dock), backtest report with a table per rule, CSV export.
   - 4.9.3 was built on the user's own 4.9.2 (4.9.0 + a launchpad filter added outside this repo).
   - 4.9.4 adds "Copy for AI" (list + fixed instructions for Grok etc.) and an AI pick log checked 1 h / 4 h later
     against same-list coins not picked.
+  - 4.9.6: monitor keeps scanning in a hidden tab; alerts (desktop, beep, Telegram); signals: winner wallets, VolTrak call,
+    second leg, holder speed, graduation run, hot themes; browser paper trader; Photon cards open GMGN or copy the CA.
+    Coin page tools: bot rules (ported, parity-tested with the engine), mint safety, sell check, slippage + priority
+    fee, organic volume, exit coach (parity-tested exits), daily limits.
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -19,7 +23,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   engine's exit code (shared `makePosition`), Telegram alerts + daily report, JSONL events / daily / collected coins,
   state save + restore, `/health` and `/status`. Dockerfile and systemd unit. No wallet. 6 tests with a fake websocket.
   Hosting: Devin sets it up on an always-on server (Devin itself is not a host); the owner types the keys.
-- **Tests:** `npm test` (62: 40 userscript, 16 engine, 6 bot). Browser checks were run on simulated pages only: the real
+- **Tests:** `npm test` (73: 51 userscript, 16 engine, 6 bot). Browser checks were run on simulated pages only: the real
   data sites are blocked from the build environment.
 
 ## 2. Standing decisions

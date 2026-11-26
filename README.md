@@ -44,6 +44,38 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 Regression tests for its pure core (`VTCore`): `node --test test/voltrak-core.test.mjs`
 
+### 4.9.6
+
+The scanning upgrades and the coin-page tools in one release (there is no 4.9.5).
+
+**Monitor (GMGN Scan tab and the Photon dock)**
+- **Keeps scanning when the tab is hidden** (it used to pause). GMGN's own data frames keep it running even when the browser slows background timers.
+- **Alerts**: a desktop notification, a beep and Telegram when a coin turns strong. Strong means score 6+ while waking, 2+ winner wallets, or two signals together. Once per coin per 30 min, at most 20 an hour; settings to turn each off.
+- **New signals on the cards**:
+  - Winner wallets ×n
+  - VolTrak call (the same coin was called on Discord)
+  - 2nd leg (pump, pullback that held, climbing again)
+  - Holders +n/min
+  - Curve 70–95% (graduation run)
+  - Theme (words trending in the names of coins pumping now)
+  - A "Signals" filter
+- **Winner wallets**: early buyers of coins that doubled (from the scoreboard), then looked for on the list's strongest coins. Needs your Helius key; capped at 200 calls an hour (setting).
+- **Browser paper trader**: paper trades strong coins with the bot's exits while a GMGN or Photon tab is open; the scoreboard shows today, bankroll and green days. Rough: market cap stands in for price, flat 2.5% cost a side.
+- **Photon cards open the coin on GMGN** in a new tab (never Photon's own page), or copy the contract address (Settings → Photon card click).
+
+**Coin page (tools box under the verdict bar)**
+- **Bot**: BUY / NO from the paper bot's own rules, with the reasons; hover for every rule. Unknown data blocks BUY.
+- **Mint**: red flag if the dev can still mint or freeze, or the token has a transfer hook, permanent delegate, frozen-by-default accounts, pausable transfers or a transfer tax (Helius, once per coin).
+- **Sell**: warns when Jupiter finds a buy route but no sell route (possible honeypot), or the round trip costs 15%+.
+- **Slippage**: suggested slippage for your trade size from pool depth, recent volatility and buying ahead of you; "SKIP" when it is too crowded. Plus Helius's priority fee estimate.
+- **Organic**: share of 5-min volume left after removing round trips inside funding clusters (who funded the 20 biggest wallets).
+- **Exit coach**: "I'm in" (or automatic from your wallet's fills) applies the agreed exits and alerts "SELL HALF / SELL ALL" on the desktop and Telegram, also for coins not on screen. "Sold half / Sold all" log the result.
+- **Daily limits**: today's P&L and trades against your bankroll, loss limit and trade cap. When a limit is hit the box turns red and the verdict bar reads "DAILY LIMIT HIT".
+
+**Under the hood**
+- The bot rules and exits in the script are tested against the engine's own code: same filters and the same exits, reasons and times on 200 random price paths.
+- 73 tests in total (`npm test`).
+
 ### 4.9.4
 
 - **Copy for AI** (monitor, on GMGN and Photon): copies the current list with fixed instructions for a chat agent such as Grok. The agent answers `PICK <mint> | reason` (at most 2) or `NONE`.
