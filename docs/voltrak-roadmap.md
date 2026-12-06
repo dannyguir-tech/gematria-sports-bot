@@ -5,9 +5,10 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 4.9.6** (`voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
-  - Discord → GMGN handoff, live panel, chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab,
-    Photon dock), backtest report with a table per rule, CSV export.
+- **Userscript 5.2.1** (`voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+  - Discord → coin page handoff (pump.fun by default, GMGN on request and for Bonk / Stonk.fun coins), live panel,
+    chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab, Photon dock), backtest report with a
+    table per rule, CSV export.
   - 4.9.3 was built on the user's own 4.9.2 (4.9.0 + a launchpad filter added outside this repo).
   - 4.9.4 adds "Copy for AI" (list + fixed instructions for Grok etc.) and an AI pick log checked 1 h / 4 h later
     against same-list coins not picked.
@@ -15,6 +16,11 @@ The worker, database, harness, paper trading, optimization loop and live engine 
     second leg, holder speed, graduation run, hot themes; browser paper trader; Photon cards open GMGN or copy the CA.
     Coin page tools: bot rules (ported, parity-tested with the engine), mint safety, sell check, slippage + priority
     fee, organic volume, exit coach (parity-tested exits), daily limits.
+  - 5.2.0 was edited outside this repo with another tool: fees paid as a signal, rat / bait tags, dev team and side
+    wallets, net buyers, two-sided organic share, a position-aware verdict bar, "strong runner" green light.
+  - 5.2.1 = an audit of 5.2.0 (13 fixes, listed in the README; the main one: fees no longer cancel holder risk) +
+    coins open on pump.fun (setting "Open coins on") + hide-to-corner button + version shown from the installed header.
+    Every saved call carries `x49.rulesVer` (5.21); the verdict record and tables count only the running version.
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -23,8 +29,9 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   engine's exit code (shared `makePosition`), Telegram alerts + daily report, JSONL events / daily / collected coins,
   state save + restore, `/health` and `/status`. Dockerfile and systemd unit. No wallet. 6 tests with a fake websocket.
   Hosting: Devin sets it up on an always-on server (Devin itself is not a host); the owner types the keys.
-- **Tests:** `npm test` (73: 51 userscript, 16 engine, 6 bot). Browser checks were run on simulated pages only: the real
-  data sites are blocked from the build environment.
+- **Tests:** `npm test` (87: 65 userscript, 16 engine, 6 bot). Browser checks were run on simulated pages only: the real
+  data sites are blocked from the build environment. Never run against real pump.fun or GMGN: pump.fun's page rules
+  and in-page navigation, GMGN answering requests made from a pump.fun page, GMGN's fee field names and units.
 
 ## 2. Standing decisions
 
@@ -35,28 +42,92 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 | Name / version | `@name` and `@version` both carry the version and **change on every edit**. |
 | Dump warnings | "DUMP NOW" always shows before SKIP. |
 | Launchpad skip | Saved separately (`x49.pad`); the saved verdict is the trading rules' one. |
-| Trading | The script never trades. Hotkeys (press GMGN's own buttons) are off by default. |
+| Trading | The script never trades. Hotkeys (press GMGN's own buttons) are off by default and do not exist on pump.fun. |
+| Coin page | Calls open on **pump.fun** by default (setting "Open coins on"). pump.fun only for addresses ending in `pump`; Bonk and Stonk.fun coins open on GMGN. One receiver tab; only a tab on the wanted site takes the role by itself. |
+| GMGN data off-site | From a pump.fun page the script asks GMGN with a plain request (no Referer / Origin / User-Agent disguise, no relay tab). If GMGN refuses, the panel says so; the remedy is the setting, not a workaround. |
+| Fees paid | A Demand signal only (−2 to +2). Fees never soften a Risk check, remove a hard stop or stand in for live buyers. |
+| Missing data | Never scores as good data: no waiver, no bonus point and no CLEAN grade from a reading that is absent. |
+| Rules version | `RULES_VER` changes with every rule change; records and tables never pool versions. |
 | VolTrak | Keep it running alongside the new pipeline as a free comparison source. |
 | Direction | Move from following VolTrak calls to scanning new pairs on chain directly. |
 | Live money | Only after paper trading is profitable over ~100+ decisions, and only with the user's approval per rules version. |
 
-## 3. How the grade resolves conflicts (current rules)
+## 3. How the grade resolves conflicts (5.2.1 rules)
 
-Pillars: Risk, Demand, Entry, Data. They are **not** added together for the grade.
+Two layers. `scoreCoin` is the 4.3 baseline, frozen, saved next to every call as the comparison grade. `adjustScore` is
+the 5.x layer on top; its grade is the one shown. Pillars: Risk, Demand, Entry. They are **not** added together for the
+grade.
 
-1. **Hard veto → AVOID:** dev selling (chain-confirmed, last 10 min, needs Helius key and verified creator), or insiders
-   leaving together (3+ insider wallets in 60 s, or 3%+ of supply in 2 min).
-2. **AVOID by threshold:** Risk ≤ −4 or Entry ≤ −3.
+1. **Hard stop → AVOID:**
+   - dev selling (chain-confirmed, last 10 min, needs Helius key and verified creator);
+   - insiders leaving together (3+ insider wallets in 60 s, or 3%+ of supply in 2 min), unless live buyers take it:
+     price up 10%+ over 5 min and not down 7%+ in the last minute, no dev / rat / bait wallet among the sellers, and
+     35+ net buyers or a 50%+ organic buy share over 20+ organic trades;
+   - mint trap (mint or freeze authority, transfer hook, permanent delegate, frozen by default, pausable, transfer tax);
+   - Jupiter quotes the buy and answers "no route" (HTTP 400) for the sell.
+2. **AVOID by threshold:** Risk ≤ −4, or the round-trip check at −3 (cost 45%+).
 3. **PARTIAL:** fewer than 5 checks with data.
 4. **RISKY:** Risk ≤ −1, Demand ≤ −2 or Entry ≤ −1 (weakest pillar decides; demand cannot cancel a risk).
+   One exception, the "liquid runner": a migrated coin with a live round-trip quote under 6% (no quote, no exception:
+   5.2.0 let unknown pass) and 40+ net buyers (or Demand ≥ 2 with 5m +15%) is not flagged for an Entry of exactly −1
+   when Risk ≥ 0 and Demand ≥ 2.
 5. **CLEAN:** otherwise, and only if insider bag, top 10 and dev all have data (else PARTIAL).
 
-- A dev moving tokens to a plain wallet is not a veto: that wallet joins the insider bag.
-- Volume pumping is worth at most +1 in Demand; Volume/MC 10×+ counts −1 unless bots are known to be under 35%.
-- Verdict bar order: dump → skip → stay away → wait → green light (CLEAN, or RISKY with a holding bundle, and 58%+ buy share
-  from live trades).
+- **Risk** adds its negative checks. Positive Risk points count only when no Risk check is negative, so they move the
+  number shown and never a grade (5.2.0 change, kept: in 4.9.6 a +1 top 10 and a +1 bag cancelled a serial-rugger −2).
+- **Demand** and **Entry** are plain sums. The lines that matter for Demand: ≤ −2 (RISKY), ≥ 0 (green light and HOLD),
+  ≥ 1 (green light on an absorbed bundle), ≥ 2 (strong runner, liquid runner). Above +2 nothing changes.
+- A dev moving tokens to a plain wallet is not a hard stop: that wallet joins the insider bag.
+- Verdict bar order: dump → skip (launchpad) → stay away → position mode (if you are in) → strong runner → wait →
+  green light (CLEAN, or RISKY with an absorbed bundle at Risk −1, 58%+ buy share from live trades, no falling momentum).
 - **None of these thresholds has been tested against outcomes.** The backtest report has tables for the grade and the
-  verdict.
+  verdict, per rules version.
+
+### 3b. Every check: what it reads and its points (5.2.1)
+
+"Was" = 4.9.6. "5.2.0" marks what the outside edit changed. Read from the code with a one-input-at-a-time sweep of
+all three versions.
+
+**Risk**
+
+| Check | What it reads | Points | Changed |
+|---|---|---|---|
+| Insider bag | % of supply held by GMGN-tagged holders (dev, team, bundlers, snipers, insiders, rats), the launch block and the funder cluster, from the holder list. Never less than GMGN's own totals. Stealth wallets (staged funding, equal bags, same-second entry) are added. | <10% +1 · 15% −1 · 25% −2 · 40% −3 | 5.2.0: floor from GMGN totals; −2 at 15%+ while insiders sell; stealth counts from 4%. 5.2.1: without the holder list the bag is unknown (5.2.0 invented it). |
+| Absorbed bundle | Bag of 15–30% that is not selling, on a coin 5+ min old (or 1h volume ≥ 1.5× MC), 56%+ organic buy share over 20+ trades, first buyers 45%+ still in, top 10 ≤ 32%, no dev / rat / repeat-funder flag. | caps bag, top 10 and bundler checks at −1 | Was up to 46%. 5.2.0 narrowed it, then let fees re-open it. 5.2.1: fees removed; organic share, first buyers and top 10 must all have a reading (unknown first buyers used to pass). |
+| Dev holds | Largest of: creator wallet, GMGN's dev-team total, dev side wallets found on chain. | >5% −1 · 10% −2 · 0% and sold 30+ min ago +1 | 5.2.0: team and side wallets count; no +1 while they hold. The +1 also fires on "sold, migrated, coin 30+ min old" when the sale time is unknown (weak). |
+| Dev launches | Coins this dev created before (GMGN), and GMGN's rug ratio for the dev. | 10 launches −1 · 50 −2 · rug ratio 0.30 −1 · 0.45 −2 | 5.2.0 added the 0.30 step. What GMGN counts as a rug is not documented. |
+| Dev / funder seen | Same dev, or same funding wallet, on an earlier VolTrak call (your own history). | funder −1 · same dev −2 | Same. (5.2.0 let fees zero it; fixed.) |
+| Top 10 | % held by the 10 largest holders (chain when a Helius key is set, else GMGN). | <15% +1 · >25% −1 · >35% −2 | Same. (5.2.0 let fees zero it; fixed.) |
+| Bundlers / snipers / funder cluster | GMGN's bundler and sniper totals; top holders funded by one wallet. Scored only while the bag is unknown, else they are inside the bag. | bundlers 10% −1 · 20% −2 · snipers 20% −1 · cluster −1, or −2 at 5 wallets or 10% | 5.2.0: late "bundlers" leave the total once the coin is 5 min old, migrated or above $35K. 5.2.1: only wallets with GMGN's trading-app tag leave. |
+| Launch block | Wallets that bought in the creation block (chain, Helius). | more than 3 −1 | Same. |
+| Rat / bait tags | GMGN's rat-trader and entrapment holder shares. | rat 5% −1 · 10% −2 · 20% −3 · bait 1% −2 · 3% −3 | New in 5.2.0. Partly double counts: the same wallets are in the bag. |
+
+**Demand**
+
+| Check | What it reads | Points | Changed |
+|---|---|---|---|
+| Fresh wallets | GMGN: share of holders that are new wallets. | 40% −1 · 60% −2 | 5.2.0 added −2. |
+| Smart money | GMGN's smart-wallet count; from the holder list, how many still hold vs sold 80%+. | 3+ wallets +1 · 2+ holding, none dumping +2 · holding ahead by 2+ +1 · more dumping than holding −2 · equal 0 (−1 from 2 each) · one dumper alone −1 | 5.2.0: equal holding and dumping no longer +1. |
+| Holders | Change in holder count over about 5 min; early on, since the call or over as little as 25 s. | +10% +1 · −5% −1 · −15% −2 · a short burst worth 12%+ per 5 min +1 | 5.2.0 added −2 and the burst point (noisy: a few holders in 25 s). The label always says 5m. |
+| First buyers holding | GMGN: share of the first 70 buyers' tokens still held. | 50% +1 · <10% −1 | 5.2.0: no +1 when snipers or bundlers hold 20%+. |
+| Bots | Share of trades and of dollars from wallets caught by the bot rules (wash tags, MEV, bump bots, same-transaction wash, fast round trips), last 5 min. | 30% of trades −1 · 60% −2 · 40% of dollars −1 | Same. |
+| Organic buys | Dollar-weighted buy share of the trades left after removing bots, last 5 min. Tape traps on top. | 60% +1 (58% from 15 trades) · ≤44% −1 · ≤35% −2 (10+ trades) · split orders −1 · almost no sells −1 · same-size clone buys −2 | 5.2.0 made it two-sided. Dollar-weighted, so one large buy can carry it; the 60% point needs no minimum sample (baseline). |
+| Volume / MC | 1 h volume ÷ market cap. | 10×+ −1 unless bots are under 35% of trades · 1.5–10× +1 with a clean bot reading | The +1 is new in 5.2.0. 5.2.1: no bot reading, no +1. |
+| Net buyers | Non-bot wallets that bought $15+ in the last 5 min and still hold more than they sold. | 25 +1 · 80 +2 · 3 or fewer with 25+ trades −1 | New in 5.2.0. |
+| Fees paid | SOL paid in priority fees and tips over the coin's life (GMGN total, chain, or the trades seen), and DEX Screener paid / boosts. | 8 SOL (4 on a coin under $90K) +2 · 1.8 SOL or DEX paid +1 · thin for the size −1 · almost none for the size −2 | New in 5.2.0, where it also erased Risk penalties (fixed). "DEX paid" is the team's marketing spend, not demand. Field names and units unverified. |
+
+**Entry**
+
+| Check | What it reads | Points | Changed |
+|---|---|---|---|
+| Round trip | Jupiter quote: buy then sell at your size; or your all-in cost minus a normal 2%. | 10% −1 · 22% −2 · 45% −3 (AVOID) · thin migrated pool −1 / −2 when there is no quote | Was 10 / 25 / 50. All-in cost and the thin-pool fallback are from 5.2.0. |
+| Holders in profit | Share of top-holder supply bought at half the price or less. | 50% −1 | 5.2.0: waived for a liquid runner. |
+| Since the call | Price move since the Discord alert. | +45% −1 · +85% −2 (−1 for a liquid runner) · −30% −1 · −50% −2 | The downside points are from 5.2.0. |
+
+**Demand got twice as easy.** Its best case went from +5 (4.9.6) to +10 (fees +2, net buyers +2, volume +1 are new),
+while the lines that use it stayed put. 25 net buyers and 1.8 SOL of fees already make Demand 2. New positives also
+offset real negatives inside Demand (bots 60% −2 and fresh wallets 60% −2 are cancelled by 80 buyers +2 and 8 SOL +2).
+Not changed in 5.2.1: reported as the next thing to decide.
 
 ## 4. Gaps found in the current data
 
@@ -731,3 +802,10 @@ slippage (5–15% round trip on small trades), so paper trading comes first.
 - Stage-1 filter thresholds, or "use the defaults".
 - Meaning of "paid fees".
 - Check how real GMGN and Photon label Bonk and Stonk.fun coins (send the Photon / GMGN data report if they don't show up).
+- 5.2.1 on the real sites (nothing could be run against them from the build machine):
+  - does the panel fill with GMGN data on a pump.fun page, or does it say "GMGN refused this page's request (403)"?
+  - does a second call move the same pump.fun tab without a full reload?
+  - does the panel's Fees number match the fee total GMGN shows for the same coin (field names and units are guesses)?
+- Score decisions left open by the 5.2.1 audit (§3b): Demand's bar now that fees, net buyers and volume add up to +5 more;
+  whether "DEX paid" should count as demand; whether rat / bait tags should count on top of the insider bag.
+- pump.fun callouts tool: are callouts made in the phone app only or also on the website, and what is the cooldown?

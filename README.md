@@ -40,9 +40,56 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 # VolTrak Steroids
 
-`voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + GMGN: VolTrak call context, a read-only GMGN live trade feed, volume-bot detection, and a backtest of past calls. It is analysis only and never submits trades.
+`voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/voltrak-core.test.mjs`
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (65 tests). Score rules and the points of every check: `docs/voltrak-roadmap.md` §3.
+
+### 5.2.1
+
+Built on 5.2.0, which was edited outside this repo with another tool (there is no 4.9.7 to 5.1.x here). Four parts: coins open on pump.fun, the panel hides to a corner, the name and version show in the panel, and the fixes from an audit of 5.2.0.
+
+**Coins open on pump.fun**
+- New setting **Open coins on**: pump.fun (default) or GMGN. A Discord call opens `pump.fun/coin/<address>`; later calls move that same tab.
+- pump.fun only has pages for coins whose address ends in `pump`. Bonk and Stonk.fun coins open on GMGN, in a new tab.
+- "Use this tab for calls" on a coin tab makes that tab's site the one calls open on.
+- The panel's data still comes from GMGN (holder list, tags, trades), read-only, plus DEX Screener and Jupiter. A pump.fun page has no GMGN live stream, so trades are read every 4 seconds there (8 seconds in a hidden tab).
+- If GMGN refuses requests made from a pump.fun page (HTTP 403), the panel says so, pauses those requests for 60 seconds and keeps running on DEX Screener data. The way back: Settings → Open coins on → GMGN.
+- GMGN-only, so absent on pump.fun: the Scan tab, the census report button, the fee number read off GMGN's page, the quick-trade hotkeys.
+- Links in alerts, Telegram messages and Photon card clicks follow the same setting.
+
+**Hide to a corner**
+- ✕ in the header, or Alt+V, hides the panel to a small ⚡ button. Click it, or press Alt+V again, to bring the panel back.
+- The button's ring shows the verdict colour and its tooltip the coin and verdict. It pulses when a call arrives while hidden.
+- Setting for the corner (bottom right by default). Hidden or shown is remembered per site: pump.fun, GMGN, Discord, Photon.
+- Photon: the floating "copy report" pill is gone. Its button sits at the bottom of the dock. Alt+V now works on Photon (it did nothing before).
+
+**Name and version**
+- The header chip ("STEROIDS 5.2.1"), the About line in Settings and the Photon dock title read the version of the installed script, so they cannot drift from `@version`. A test fails if the header name, header version and fallback disagree.
+
+**Audit of 5.2.0: fixed**
+1. **Fees cancelled holder risk.** 8+ SOL of fees paid (or "DEX paid" + boosts with no fee data at all) set the insider, top 10, bundler, cluster and repeat-funder penalties to zero. A coin with 36% insiders and a 40% top 10 read GREEN LIGHT. Fees now score in Demand only (−2 to +2) and never touch a Risk check or a hard stop.
+2. **Insider bag invented without the holder list.** 5.2.0 filled the bag from GMGN's totals when the holder list had not loaded. Unknown now stays unknown (grade PARTIAL) and the panel shows the totals as a floor ("≥X%").
+3. **Monitor limits moved with fees.** High fees loosened the alert limits and unknown fees were treated better than low fees. One fixed set now: top 10 over 35%, bundlers over 30%, dev over 8% or rug ratio 0.35+ blocks a strong alert.
+4. **The panel's Bot row no longer matched the paper bot.** It mirrors the bot's rules again (parity test).
+5. **Paper trader rug exit softened.** A rug is a total loss again, as agreed.
+6. **The saved rule verdict depended on your own open position.** It is saved as if flat.
+7. **Record and tables mixed four rule versions.** Each saved call carries its rules version; the record and the report's verdict tables count only the running version (5.2.1 starts at zero).
+8. **Every late bundler or sniper was dropped from the insider bag.** A wallet now leaves the bag only with GMGN's trading-app tag, a late or expensive entry, and no dev, rat, insider or bait tag.
+9. **Slow round trips were overwritten by the mirror-trade rule** in the bot detector. Fixed.
+10. **Slippage cap was 10%.** Back to the agreed 5%.
+11. **A made-up tip address** in the code. Removed.
+12. **A Jupiter rate limit or timeout read as "no sell route" (honeypot).** Only Jupiter's own "no route" answer (HTTP 400) counts now. Anything else shows as unknown.
+13. **Good points and waivers without data.** Volume/MC gave +1 with no bot reading. The "liquid runner" exception passed with no exit quote. The absorbed-bundle waiver passed with no first-buyer reading (that one is older than 5.2.0). Each needs its reading now.
+
+**Audit of 5.2.0: kept**
+- Positive Risk points count only when no Risk check is negative, so a dispersed top 10 can no longer cancel a serial-rugger dev.
+- Rat and bait tags, dev team and dev side wallets, GMGN's rug ratio from 0.30, mint traps and "no sell route" as hard stops.
+- Two-sided organic buy share, net buyers, the all-in exit cost, the points for a coin far below its call.
+
+**Not verified on the real sites** (the build machine cannot reach them): pump.fun's page rules and in-page navigation, whether GMGN answers requests made from a pump.fun page, and GMGN's fee field names and units. The thresholds have no track record: none was tested against outcomes.
+
+**Under the hood**
+- 87 tests in total (`npm test`): 65 userscript, 16 engine, 6 bot. Browser runs on simulated pages: call flow across Discord, pump.fun and GMGN tabs (30 checks), edge cases (31), panel and corner button (28).
 
 ### 4.9.6
 

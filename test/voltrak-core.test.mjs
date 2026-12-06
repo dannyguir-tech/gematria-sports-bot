@@ -339,11 +339,14 @@ test('stealthScan: wallets funded together count; one ordinary signature alone d
   assert.equal(s0.stealthPct, 0);
   assert.equal(s0.wallets, 0);
   assert.ok(Math.abs(s0.floor.mult - 2) < 1e-9 && /top-12/.test(s0.floor.basis) && s0.floor.mc === 1e4);
-  // five of them funded inside the same 10 minutes
-  const fund = plain.map((h, i) => i >= 10 && i < 15 ? {...h, native_transfer: {timestamp: 1750000000 + i * 60, name: 'Binance 2'}} : h), s1 = V.stealthScan(fund, 2e-5, 1e9);
+  // five of them funded from the same place inside 3 minutes (5.2: was any source inside 10 minutes)
+  const fund = plain.map((h, i) => i >= 10 && i < 15 ? {...h, native_transfer: {timestamp: 1750000000 + i * 30, name: 'Binance 2'}} : h), s1 = V.stealthScan(fund, 2e-5, 1e9);
   assert.equal(s1.wallets, 5);
   assert.ok(Math.abs(s1.stealthPct - [10, 11, 12, 13, 14].reduce((t, i) => t + 2.4 - i * 0.07, 0)) < 1e-9, 'pct ' + s1.stealthPct);
-  assert.match(s1.kind, /5w funded together \(Binance 2\)/);
+  assert.match(s1.kind, /5w staged together \(Binance 2\)/);
+  // funded a minute apart from five different wallets: one loose signature, not counted on its own
+  const loose = plain.map((h, i) => i >= 10 && i < 15 ? {...h, native_transfer: {timestamp: 1750000000 + i * 60, from_address: 'Funder' + i}} : h), sL = V.stealthScan(loose, 2e-5, 1e9);
+  assert.equal(sL.det.fund.n, 5); assert.equal(sL.stealthPct, 0);
   // six equal bags alone (people pressing the same button at the same price): not stealth
   const equal = plain.map((h, i) => i >= 20 && i < 26 ? {...h, amount_percentage: 0.0061} : h), s2 = V.stealthScan(equal, 2e-5, 1e9);
   assert.equal(s2.det.equal.n, 6);
@@ -362,22 +365,29 @@ test('stealthScan: wallets funded together count; one ordinary signature alone d
 });
 const scoreIn = o => ({exit: {wallets: 0, pct: 0, coordinated: false}, devSellingNow: false, insiderHold: 12, devPct: 2, devSold: false, launches: 2, sameDev: false, funderSeen: 0, top10: 20, bundlerPct: 8, sniperPct: 3, cluster: {n: 0},
   launchBuyers: 1, platformRate: 40, freshRate: 10, smart: 0, holderGrowth: 2, volMc: 2, botShare: 5, botTrades: 10, orgShare: 60, orgN: 40, retention: 55, profitShare: 10, moveSinceCall: 5, exitCost: 4, conf: {}, ...o});
-test('adjustScore: a holding bundle is RISKY, not AVOID and not CLEAN; missing data never counts as good data', () => {
-  // insiders 40%, top 10 46%, nobody selling, organic buy share 60%, first buyers holding 55%
-  const x = scoreIn({insiderHold: 40, top10: 46}), base = V.scoreCoin(x), adj = V.adjustScore(base, x, {});
-  assert.equal(base.grade, 'AVOID');
+test('adjustScore: a holding bundle is capped at -1 per check, only up to 30% and only with full evidence', () => {
+  // insiders 28%, top 10 31%, nobody selling, organic buy share 60% over 40 trades, first buyers holding 55%
+  const x = scoreIn({insiderHold: 28, top10: 31}), base = V.scoreCoin(x), adj = V.adjustScore(base, x, {});
+  assert.equal(base.grade, 'RISKY');
   assert.equal(adj.grade, 'RISKY');
   assert.equal(adj.holding, true);
   assert.equal(adj.risk, -2, 'insider bag and top 10 capped at -1 each');
-  assert.equal(adj.baseGrade, 'AVOID');
-  assert.equal(base.checks.find(k => k.key === 'insiders').pts, -3, 'the base score object is not changed');
-  // the same coin with the organic buy share unknown, 40%, or 100% from three trades: no waiver (4.8 treated unknown as 56%)
-  for (const o of [{orgShare: null}, {orgShare: 40}, {orgShare: 100, orgN: 3}]) { const y = scoreIn({insiderHold: 40, top10: 46, ...o}), a = V.adjustScore(V.scoreCoin(y), y, {}); assert.equal(a.holding, false); assert.equal(a.grade, 'AVOID', JSON.stringify(o)); }
+  assert.equal(adj.baseGrade, 'RISKY');
+  assert.equal(base.checks.find(k => k.key === 'insiders').pts, -2, 'the base score object is not changed');
+  // 5.2: the cap stops at a 30% bag and a 32% top 10 (4.9 softened a 40% bag with a 46% top 10 to RISKY)
+  const heavy = scoreIn({insiderHold: 40, top10: 46}), ha = V.adjustScore(V.scoreCoin(heavy), heavy, {});
+  assert.equal(ha.holding, false); assert.equal(ha.grade, 'AVOID'); assert.equal(ha.risk, -5);
+  // organic buy share unknown, 40%, or 100% from three trades: no cap (4.8 treated unknown as 56%)
+  for (const o of [{orgShare: null}, {orgShare: 40}, {orgShare: 100, orgN: 3}]) { const y = scoreIn({insiderHold: 28, top10: 31, ...o}), a = V.adjustScore(V.scoreCoin(y), y, {});
+    assert.equal(a.holding, false, JSON.stringify(o)); assert.equal(a.checks.find(k => k.key === 'insiders').pts, -2); assert.equal(a.risk, -3); }
   // a dev sale on the live feed in the last minutes counts as selling, with or without a chain key
   assert.equal(V.adjustScore(base, x, {devExitRecent: true}).holding, false);
-  // insiders selling now: no waiver either
-  const sell = scoreIn({insiderHold: 40, top10: 46, exit: {wallets: 2, pct: 2.1, coordinated: false}});
-  assert.equal(V.adjustScore(V.scoreCoin(sell), sell, {}).grade, 'AVOID');
+  // insiders selling now, a repeat funder, or a dev with a rug record: no cap either
+  const sell = scoreIn({insiderHold: 28, top10: 31, exit: {wallets: 2, pct: 2.1, coordinated: false}});
+  assert.equal(V.adjustScore(V.scoreCoin(sell), sell, {}).holding, false);
+  const rep = scoreIn({insiderHold: 28, top10: 31, funderSeen: 1});
+  assert.equal(V.adjustScore(V.scoreCoin(rep), rep, {}).holding, false);
+  assert.equal(V.adjustScore(base, x, {rugRatio: 0.4}).holding, false);
   // untagged stealth bundles are added to the bag when it is not a holding bundle
   const st = scoreIn({insiderHold: 12, orgShare: 40}), a2 = V.adjustScore(V.scoreCoin(st), st, {stealth: {stealthPct: 16, smart: {holding: 0, dumping: 0}}});
   assert.equal(a2.checks.find(k => k.key === 'insiders').pts, -2, '12% + 16% = 28% is the 25%+ band');
@@ -400,7 +410,7 @@ test('adjustScore: chasing is monotonic, DS adds a point, tape traps are a penal
   const x = scoreIn({}), clone = V.adjustScore(V.scoreCoin(x), x, {traps: {clone: {count: 6, wallets: 6, sol: 0.0937, usd: 14}, zeroSell: false, buys: 30, sells: 9}});
   assert.equal(clone.checks.find(k => k.key === 'organic').pts, -2);
   assert.match(clone.checks.find(k => k.key === 'organic').value, /^60% · 6 same-size buys/, 'the real organic share stays visible');
-  assert.equal(clone.demand, V.scoreCoin(x).demand - 3, 'organic buys go from +1 to -2');
+  assert.equal(clone.demand, V.adjustScore(V.scoreCoin(x), x, {}).demand - 3, 'organic buys go from +1 to -2');
   assert.equal(clone.hard.length, 0, 'no hard stop: the verdict bar says stay away, the grade follows the points');
   const zero = V.adjustScore(V.scoreCoin(x), x, {traps: {clone: null, zeroSell: true, buys: 28, sells: 1}});
   assert.equal(zero.checks.find(k => k.key === 'organic').pts, -1);
@@ -425,7 +435,7 @@ test('verdict: dump, avoid, wait and buy in that order', () => {
   assert.equal(V.verdict({...base, weakShare: true}).mode, 'wait');
   assert.equal(V.verdict({...base, rugRatio: 0.6}).mode, 'avoid');
   assert.equal(V.verdict({...base, clone: {count: 6, wallets: 6}}).mode, 'avoid');
-  assert.equal(V.verdict({...base, move: 120}).mode, 'avoid');
+  assert.equal(V.verdict({...base, move: 120}).mode, 'wait', '5.2: being late is a reason to wait, not a trap (4.9 said stay away from +100%)');
   assert.equal(V.verdict({...base, coordinated: true}).mode, 'dump');
   assert.equal(V.verdict({...base, grade: 'AVOID', smart: {holding: 1, dumping: 3}}).mode, 'dump');
   assert.equal(V.verdict({...base, smart: {holding: 1, dumping: 2}}).mode, 'buy', 'two wallets taking profit is not a dump');
@@ -473,13 +483,22 @@ test('monStats: flagged coins against the control sample', () => {
   assert.deepEqual([s.ctl.seen, s.ctl[10].n, s.ctl[10].median, s.ctl[30].median], [2, 1, -5, -20]);
   assert.equal(V.monStats([]).wake[10].median, null);
 });
-test('backtestReport: the 4.9 tables read what was saved with the call', () => {
+test('backtestReport: verdict tables read what was saved with the call and never pool different rule sets', () => {
   const r = rng(4), items = fakeItems(r, 120, false);
   items.forEach((it, i) => { it.call.gm = {v: 2, code: 0, x49: {verdict: ['buy', 'wait', 'avoid', 'dump'][i % 4], code: i % 3, holding: i % 2 === 0, stealth: i % 20, smartNet: (i % 3) - 1, clone: i % 5 === 0, top1: 30 + i % 50}}; });
   const rep = V.backtestReport(items, 5), f = n => rep.features.find(x => x.name === n);
-  assert.deepEqual(f('Verdict at the call (4.9 rules)').rows.map(x => [x.label, x.n]), [['buy', 30], ['wait', 30], ['avoid', 30], ['dump', 30]]);
-  assert.equal(f('Verdict at the call (4.9 rules)').primary, true);
-  assert.deepEqual(f('Adjusted grade at the call (4.9 rules)').rows.map(x => x.label), ['clean', 'risky', 'avoid']);
+  // records saved without the running rules version (4.9, 5.0, 5.1, 5.2.0) go to the "older rule sets" table only
+  assert.deepEqual(f('Verdict at the call (older rule sets, mixed)').rows.map(x => [x.label, x.n]), [['buy', 30], ['wait', 30], ['avoid', 30], ['dump', 30]]);
+  assert.equal(f('Verdict at the call (older rule sets, mixed)').primary, false);
+  assert.deepEqual(f('Verdict at the call (current rules)').rows.map(x => [x.label, x.n]), [['unknown', 120]]);
+  // the first 60 re-saved by the running rules: only those are the current record
+  items.forEach((it, i) => { if (i < 60) { it.call.gm.x49.rulesVer = V.RULES_VER; it.call.gm.x49.kind = ['rules', null, null, null, 'runner', null, null, null, 'absorbed', null, null, null][i % 12]; } else it.call.gm.x49.rulesVer = 5.2; });
+  const rep2 = V.backtestReport(items, 5), f2 = n => rep2.features.find(x => x.name === n);
+  assert.deepEqual(f2('Verdict at the call (current rules)').rows.map(x => [x.label, x.n]), [['buy', 15], ['wait', 15], ['avoid', 15], ['dump', 15], ['unknown', 60]]);
+  assert.equal(f2('Verdict at the call (current rules)').primary, true);
+  assert.deepEqual(f2('Verdict at the call (older rule sets, mixed)').rows.map(x => [x.label, x.n]), [['buy', 15], ['wait', 15], ['avoid', 15], ['dump', 15], ['unknown', 60]]);
+  assert.deepEqual(f2('Adjusted grade at the call (current rules)').rows.map(x => x.label), ['clean', 'risky', 'avoid', 'unknown']);
+  assert.deepEqual(f2('Green light type at the call (current rules)').rows.map(x => [x.label, x.n]), [['passes the rules', 5], ['absorbed bundle', 5], ['strong runner', 5], ['unknown', 105]]);
   assert.deepEqual(f('Smart money holding minus dumping').rows.map(x => x.label), ['<0', '0–1', '≥1']);
   assert.deepEqual(f('Same-size buys at the call').rows.map(x => [x.label, x.n]), [['no', 96], ['yes', 24]]);
 });

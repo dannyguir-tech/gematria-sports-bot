@@ -17,7 +17,7 @@ test('bot rules: same parameters and filters as the engine', () => {
   const r = rng(3);
   for (let i = 0; i < 3000; i++) {
     const f = {ageMin: r() * 150, mcapUsd: r() * 400000, uniqueBuyers: r() * 100, vol5m: r() * 12, buyShare5m: r(), priceChange5m: r() - 0.5, drawdownFromAth: r(),
-      top10Share: r() * 0.6, devShare: r() * 0.15, devSoldFrac: r() * 0.5, bundleShare: r() * 0.3, organicShare: r() < 0.2 ? null : r(), sameSizeShare: r()};
+      top10Share: r() * 0.6, devShare: r() * 0.15, devSoldFrac: r() * 0.5, bundleShare: r() * 0.3, organicShare: r() < 0.2 ? null : r(), sameSizeShare: r(), feesSol: r() < 0.3 ? null : r() * 15};
     for (let k = 0; k < FILTERS.length; k++) assert.equal(V.BOT_FILTERS[k][2](f, V.BOT_PARAMS), FILTERS[k][1](f, DEFAULT_PARAMS), FILTERS[k][0]);
   }
   for (const coin of [{pad: 'pump', mintInfo: {}}, {pad: 'other'}, {pad: 'bonk', provenance: false, mintInfo: {mintAuthority: 'x', freezeAuthority: 'y', extensions: ['transferHook', 'metadataPointer'], transferFeeBps: 500}}])
@@ -134,8 +134,16 @@ test('alert reasons and daily discipline', () => {
   const w = {ev: {wake: true, score: 6}};
   assert.equal(V.monAlertReasons(w, {}).strong, true);
   assert.equal(V.monAlertReasons({ev: {wake: true, score: 3}}, {theme: 'cat'}).strong, false);
-  assert.equal(V.monAlertReasons({ev: {wake: true, score: 3}}, {theme: 'cat', leg: true}).strong, true);
-  assert.equal(V.monAlertReasons({ev: {wake: false, score: 1}}, {winners: 2}).strong, true);
+  // 5.2: two reasons need a score of 5+, winner wallets a score of 4+
+  assert.equal(V.monAlertReasons({ev: {wake: true, score: 3}}, {theme: 'cat', leg: true}).strong, false);
+  assert.equal(V.monAlertReasons({ev: {wake: true, score: 5}}, {theme: 'cat', leg: true}).strong, true);
+  assert.equal(V.monAlertReasons({ev: {wake: false, score: 1}}, {winners: 2}).strong, false);
+  assert.equal(V.monAlertReasons({ev: {wake: false, score: 4}}, {winners: 2}).strong, true);
+  // never a strong alert on a concentrated, dev-heavy or dumping coin, whatever the score and the reasons
+  for (const bad of [{top10: 36}, {bundler: 31}, {dev: 9}, {rug: 0.4}]) assert.equal(V.monAlertReasons({...bad, ev: {wake: true, score: 9}}, {winners: 3}).strong, false, JSON.stringify(bad));
+  assert.equal(V.monAlertReasons({ev: {wake: true, score: 9, buyShare: 45}}, {}).strong, false);
+  assert.equal(V.monAlertReasons({ev: {wake: true, score: 9, drawdown: 40}}, {}).strong, false);
+  assert.equal(V.monAlertReasons({ev: {wake: true, score: 9, drawdown: 40}}, {leg: true}).strong, true, 'a second leg may sit 40% under the first high');
   const tz = 0, now = T0, trades = [{t: now - 3600000, pnl: -0.6}, {t: now - 1000, pnl: -0.5}, {t: now - 86400000 * 2, pnl: 5}];
   const st = V.dayStats(trades, now, tz);
   assert.equal(st.n, 2); assert.ok(Math.abs(st.pnl + 1.1) < 1e-9);

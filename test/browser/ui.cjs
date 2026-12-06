@@ -1,0 +1,83 @@
+// Name + version in the UI, hide-to-corner and the ⚡ button, on pump.fun, Discord and Photon. node ui.cjs <script> <outdir>
+const H = require('./harness.cjs'); const {discordMsg, mint, sleep} = H; const fs = require('fs');
+const ok = [], bad = []; const check = (name, cond, extra = '') => { (cond ? ok : bad).push(name); console.log((cond ? '  ok   ' : '  FAIL ') + name + (extra ? ' → ' + extra : '')); };
+const SCRIPT = process.argv[2], OUT = process.argv[3] || __dirname + '/shots'; fs.mkdirSync(OUT, {recursive: true});
+(async () => {
+  const M1 = mint('MxntFxrst');
+  const h = await H.make(SCRIPT, {dsf: +process.env.DSF || 1, store: {'vts3.authorId': '999'}});
+  const p = await h.open('https://pump.fun/coin/' + M1); await sleep(5000);
+  const st = () => p.evaluate(() => { const r = document.getElementById('vts-root'), l = document.getElementById('vts-launch'), cs = l && getComputedStyle(l), b = l && l.getBoundingClientRect();
+    return {rootShown: !!r && getComputedStyle(r).display !== 'none', collapsed: r?.classList.contains('vts-collapsed'), launch: !!l && cs.display !== 'none', lx: b ? Math.round(b.left) : null, ly: b ? Math.round(b.top) : null, ring: cs?.borderTopColor, title: l?.title,
+      chip: getComputedStyle(r.querySelector('.brand'), '::after').content, brandTitle: r.querySelector('.brand').title, about: r.querySelector('[data-vts="about"]').textContent, vw: innerWidth, vh: innerHeight}; });
+  console.log('A. pump.fun coin page');
+  let s = await st();
+  check('version chip shows the installed version with the name', s.chip === '"STEROIDS ' + h.version + '"', s.chip);
+  check('full name + version on the brand tooltip and in Settings', s.brandTitle === 'VolTrak Steroids ' + h.version && s.about.startsWith('VolTrak Steroids ' + h.version + ' · scoring rules 5.2.1'), s.about);
+  check('panel open, no corner button', s.rootShown && !s.launch);
+  await p.screenshot({path: OUT + '/1-open.png'});
+  // header fits: the two buttons and the brand do not overlap
+  const fit = await p.evaluate(() => { const r = document.getElementById('vts-root'), hd = r.querySelector('header'), bx = e => e.getBoundingClientRect(); const kids = [...hd.children].filter(e => getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && bx(e).width > 0).map(e => [e.className || e.dataset.vts, Math.round(bx(e).left), Math.round(bx(e).right)]); return {kids, hr: Math.round(bx(hd).right), overflow: hd.scrollWidth > hd.clientWidth + 1}; });
+  check('header items do not overlap or overflow', !fit.overflow && fit.kids.every((k, i) => i === 0 || k[1] >= fit.kids[i - 1][2] - 1) && fit.kids[fit.kids.length - 1][2] <= fit.hr, JSON.stringify(fit.kids));
+  await p.click('#vts-root [data-vts="collapse"]'); await sleep(600); s = await st();
+  check('collapse → scoreboard, still has the ✕', s.collapsed && await p.evaluate(() => { const b = document.querySelector('#vts-root [data-vts="tuck"]').getBoundingClientRect(); return b.width > 20 && b.height > 20; }));
+  const fit2 = await p.evaluate(() => { const r = document.getElementById('vts-root'), hd = r.querySelector('header'); return hd.scrollWidth <= hd.clientWidth + 1; });
+  check('collapsed header does not overflow', fit2);
+  await p.screenshot({path: OUT + '/2-collapsed.png'});
+  await p.click('#vts-root [data-vts="tuck"]'); await sleep(600); s = await st();
+  check('✕ hides the panel and leaves a 34 px button in the bottom-right corner', !s.rootShown && s.launch && s.lx > s.vw - 60 && s.ly > s.vh - 60, JSON.stringify({x: s.lx, y: s.ly, vw: s.vw, vh: s.vh}));
+  check('button names the script, version and the verdict', /^VolTrak Steroids \S+ · .+ · click to open \(Alt\+V\)$/.test(s.title || ''), s.title);
+  check('remembered for pump.fun only', h.shared['vts3.tucked.pump'] === true && h.shared['vts3.tucked.gmgn'] === undefined && h.shared['vts3.tucked.discord'] === undefined);
+  await p.screenshot({path: OUT + '/3-hidden.png'});
+  await p.screenshot({path: OUT + '/3-hidden-corner.png', clip: {x: s.vw - 220, y: s.vh - 140, width: 220, height: 140}});
+  await p.reload(); await sleep(3500); s = await st();
+  check('still hidden after a reload', !s.rootShown && s.launch);
+  check('ring colour follows the verdict', /rgb\((46, 232, 143|255, 84, 104|255, 196, 61|147, 180, 255)\)/.test(s.ring || ''), s.ring + ' · ' + s.title);
+  await p.keyboard.press('Alt+KeyV'); await sleep(500); s = await st();
+  check('Alt+V opens it again (as the scoreboard it was)', s.rootShown && !s.launch && s.collapsed && h.shared['vts3.tucked.pump'] === false);
+  await p.keyboard.press('Alt+KeyV'); await sleep(400); s = await st();
+  check('Alt+V hides it again', !s.rootShown && s.launch);
+  await p.click('#vts-launch'); await sleep(500); s = await st();
+  check('clicking the ⚡ button opens it', s.rootShown && !s.launch);
+  await p.click('#vts-root [data-vts="collapse"]'); await sleep(300);
+  await p.evaluate(() => { document.querySelector('#vts-root [data-tab="settings"]').click(); const e = document.querySelector('#vts-root [data-vts="launch-corner"]'); e.value = 'tl'; e.onchange(); });
+  await p.click('#vts-root [data-vts="tuck"]'); await sleep(500); s = await st();
+  check('corner setting moves the button (top left)', s.launch && s.lx < 30 && s.ly < 30, JSON.stringify({x: s.lx, y: s.ly}));
+  await p.click('#vts-launch'); await sleep(300);
+  await p.evaluate(() => { const e = document.querySelector('#vts-root [data-vts="launch-corner"]'); e.value = 'br'; e.onchange(); document.querySelector('#vts-root [data-tab="live"]').click(); });
+  // B. Discord
+  const d = await h.open('https://discord.com/channels/123/1531866550968254514');
+  await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000001', mint('MxntZero'), 'Old Coin', 'OLD', Date.now() - 3600000)); await sleep(3500);
+  console.log('B. Discord');
+  const ds = await d.evaluate(() => { const r = document.getElementById('vts-root'), hd = r.querySelector('header'); return {chipShown: getComputedStyle(r.querySelector('.brand'), '::after').display !== 'none', chip: getComputedStyle(r.querySelector('.brand'), '::after').content, mini: r.querySelector('[data-vts="mini-text"]').textContent, overflow: hd.scrollWidth > hd.clientWidth + 1, miniClip: (() => { const m = r.querySelector('[data-vts="mini-text"]'); return m.scrollWidth > m.clientWidth + 1 || r.querySelector('.mini').scrollWidth > r.querySelector('.mini').clientWidth + 1; })(), open: getComputedStyle(r).display !== 'none'}; });
+  check('Discord panel open (hidden on pump.fun does not hide it here)', ds.open);
+  check('name + version chip visible on Discord', ds.chipShown && ds.chip === '"STEROIDS ' + h.version + '"', ds.chip);
+  check('header text fits', !ds.overflow && !ds.miniClip, 'mini: ' + ds.mini);
+  await d.screenshot({path: OUT + '/4-discord.png'});
+  await d.click('#vts-root [data-vts="tuck"]'); await sleep(400);
+  check('✕ on Discord hides it there only', await d.evaluate(() => getComputedStyle(document.getElementById('vts-root')).display === 'none' && getComputedStyle(document.getElementById('vts-launch')).display !== 'none') && h.shared['vts3.tucked.discord'] === true && h.shared['vts3.tucked.pump'] === false);
+  // a call while hidden: still opens on pump.fun, and the Discord button title follows
+  await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000002', mint('MxntSecond'), 'Second Coin', 'SCND', Date.now())); await sleep(5000);
+  check('calls still flow while the Discord panel is hidden', h.context.pages().some(x => x.url() === 'https://pump.fun/coin/' + mint('MxntSecond')), h.context.pages().map(x => x.url().slice(8, 50)).join(', '));
+  check('hidden Discord button says the tab is ready', /pump\.fun ready/.test(await d.evaluate(() => document.getElementById('vts-launch').title)), await d.evaluate(() => document.getElementById('vts-launch').title));
+  // C. Photon
+  const ph = await h.open('https://photon-sol.tinyastro.io/en/memescope'); await sleep(4000);
+  console.log('C. Photon');
+  const ps = () => ph.evaluate(() => { const k = document.getElementById('vts-dock'), l = document.getElementById('vts-launch'); return {dock: !!k && getComputedStyle(k).display !== 'none', head: k?.querySelector('header b')?.textContent, pill: !!document.getElementById('vts-probe'), probe: k?.querySelector('.probe')?.textContent, launch: !!l && getComputedStyle(l).display !== 'none', btns: [...k.querySelectorAll('header button')].map(b => b.textContent)}; });
+  let q = await ps();
+  check('dock title carries the name and version', q.head === '⚡ VOLTRAK STEROIDS ' + h.version, q.head);
+  check('the floating "copy Photon report" pill is gone; the button is inside the dock', !q.pill && /^Copy Photon report \(\d+ messages\)$/.test(q.probe || ''), q.probe);
+  await ph.screenshot({path: OUT + '/5-photon.png'});
+  await ph.click('#vts-dock header button:last-child'); await sleep(400); q = await ps();
+  check('✕ hides the dock to the corner button', !q.dock && q.launch && h.shared['vts3.mon.tucked'] === true);
+  await ph.reload(); await sleep(3500); q = await ps();
+  check('still hidden after a reload, nothing else floating', !q.dock && q.launch && !q.pill);
+  await ph.screenshot({path: OUT + '/6-photon-hidden.png'});
+  await ph.keyboard.press('Alt+KeyV'); await sleep(400); q = await ps();
+  check('Alt+V brings the dock back', q.dock && !q.launch);
+  await ph.keyboard.press('Alt+KeyV'); await sleep(400); q = await ps();
+  check('Alt+V hides it (this did nothing before)', !q.dock && q.launch);
+  await ph.click('#vts-launch'); await sleep(300);
+  check('no page errors', h.errs.length === 0, h.errs.slice(0, 4).join(' | '));
+  console.log('\n' + ok.length + ' ok, ' + bad.length + ' failed'); if (bad.length) console.log('FAILED:\n  ' + bad.join('\n  '));
+  await h.browser.close(); process.exit(bad.length ? 1 : 0);
+})().catch(e => { console.log('FAIL', e.stack); process.exit(1); });

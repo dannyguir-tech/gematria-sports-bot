@@ -2,3 +2,4 @@
 node_modules/
 *.log
 engine/out/
+test/browser/shots/

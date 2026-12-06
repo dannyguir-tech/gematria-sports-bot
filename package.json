@@ -5,6 +5,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test test/*.test.mjs engine/test/*.test.mjs bot/test/*.test.mjs",
+    "test:browser": "node test/browser/flow.cjs voltrak-steroids.user.js && node test/browser/edge.cjs voltrak-steroids.user.js && node test/browser/ui.cjs voltrak-steroids.user.js",
     "bot": "node bot/bin/run.mjs",
     "backtest": "node engine/bin/backtest.mjs",
     "backfill": "node engine/bin/backfill.mjs"
