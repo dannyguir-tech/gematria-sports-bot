@@ -89,7 +89,7 @@ Built on 5.2.0, which was edited outside this repo with another tool (there is n
 **Not verified on the real sites** (the build machine cannot reach them): pump.fun's page rules and in-page navigation, whether GMGN answers requests made from a pump.fun page, and GMGN's fee field names and units. The thresholds have no track record: none was tested against outcomes.
 
 **Under the hood**
-- 87 tests in total (`npm test`): 65 userscript, 16 engine, 6 bot. Browser runs on simulated pages: call flow across Discord, pump.fun and GMGN tabs (30 checks), edge cases (31), panel and corner button (28).
+- 87 tests in total (`npm test`): 65 userscript, 16 engine, 6 bot. Browser runs on simulated pages: call flow across Discord, pump.fun and GMGN tabs (30 checks), edge cases (31), panel and corner button (28). They are saved in `test/browser` (`npm run test:browser`, needs Playwright).
 
 ### 4.9.6
 

@@ -124,10 +124,12 @@ all three versions.
 | Holders in profit | Share of top-holder supply bought at half the price or less. | 50% −1 | 5.2.0: waived for a liquid runner. |
 | Since the call | Price move since the Discord alert. | +45% −1 · +85% −2 (−1 for a liquid runner) · −30% −1 · −50% −2 | The downside points are from 5.2.0. |
 
-**Demand got twice as easy.** Its best case went from +5 (4.9.6) to +10 (fees +2, net buyers +2, volume +1 are new),
-while the lines that use it stayed put. 25 net buyers and 1.8 SOL of fees already make Demand 2. New positives also
-offset real negatives inside Demand (bots 60% −2 and fresh wallets 60% −2 are cancelled by 80 buyers +2 and 8 SOL +2).
-Not changed in 5.2.1: reported as the next thing to decide.
+**Demand got easier to pass.** 5.2.0 added three sources of plus points (fees up to +2, net buyers up to +2, volume
++1): the best case went from +5 (4.9.6) to +10, while the RISKY line stayed at −2. Inside Demand plus points still
+cancel minus points: bots 60% of trades (−2) and fresh wallets 60% (−2) are wiped out by 80 net buyers (+2) and 8 SOL of
+fees (+2). 5.2.0's own bar for a "strong runner" is Demand ≥ 2, which 25 net buyers and 1.8 SOL of fees already reach.
+Not changed in 5.2.1: no threshold here has outcome data behind it, so the next change should come from the report's
+per-check tables after about 100 calls judged by 5.2.1, not from feel.
 
 ## 4. Gaps found in the current data
 
