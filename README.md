@@ -42,7 +42,45 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 `voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (65 tests). Score rules and the points of every check: `docs/voltrak-roadmap.md` §3.
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (83 tests). Score rules and the points of every check: `docs/voltrak-roadmap.md` §3.
+
+### 5.2.2
+
+Fixes only. The scoring rules did not change and are still named 5.2.1 (Settings shows "VolTrak Steroids 5.2.2 · scoring rules 5.2.1"), so the record and the report's tables carry on. An independent review of the pump.fun code in 5.2.1 found the first eight defects below; the last three turned up while fixing them.
+
+**Fixed**
+1. **Old trades came back after every clean-up (pump.fun).** On a slow coin the 4-second read went back past the 6 minutes the tab keeps, so those old trades were added again after each clean-up. The list swung between about 9 and 50 trades and the price, the drop from the high and the bot counts flickered with it. The read now stops at a trade it already holds or at the 6-minute edge, and no trade is handed on twice.
+2. **A Bonk or Stonk.fun call held back the next pump.fun call.** The GMGN tab opened for it counted as "a coin tab is still opening", so a pump.fun call within 20 seconds was not opened. Only a tab on the site calls open on counts now.
+3. **A call could go nowhere.** A coin tab closed a moment ago still counted as connected for 20 seconds, a frozen or crashed one for 90. A call handed to it was lost. Discord now looks again after 6 seconds and opens any call that no tab signed for; the notification says so.
+4. **Grades were made without bot data.** With the panel hidden to the corner the bot counts stopped, so the corner button's colour, the saved verdict and the Telegram grade were made without them. They are counted while hidden now, a count older than 20 seconds is not used, and a background tab with no job saves no record.
+5. **"Use this tab for calls" could hand the role to another tab.** It changed the setting before taking the role. It takes the role first now.
+6. **Chain catch-up ran every 20 seconds on pump.fun** instead of every 2 minutes, which spends Helius credits. It is every 2 minutes again while the trade list has no hole.
+7. **Two faults in reading the trade list.** A row repeated from the page before could end a read early, and a row with no transaction hash and no wallet was added again on every read.
+8. **No stop when opened tabs never start the script** (the site blocking it, or Tampermonkey switched off for it). After 3 tabs in a row that never start, Discord opens no more, says why in its panel and in the notification, and tries once more every 30 minutes. Any coin tab that does start clears it.
+9. **Bonk and Stonk.fun calls kept no records.** With calls opening on pump.fun, these coins open in a GMGN tab, and no tab holds the receiver role on GMGN. That tab recorded no bot stats for the call and stopped reading data the moment it went to the background, so the verdict was saved from whatever had loaded by then, or not at all. For the call's first 3 minutes it now does that record keeping itself, in front or not, then rests.
+10. **Part of the panel's styles could be lost** when a page rebuilds itself after loading. All of the panel's styles now sit inside the panel, so they come back with it.
+11. **Two Discord tabs opened the same call twice.** With Discord open on the VolTrak channel in two tabs and no coin tab open, both tabs opened the coin and both announced it. The first tab to see a call now takes it; the other stays quiet.
+
+**Smaller**
+- The Auto-open switch is on the Discord panel too. While it is off, no text claims a call was sent to a tab.
+- The open tab of the panel is remembered per site, so pump.fun no longer changes GMGN's.
+- Discord signs for a call it opens on the other site, so a coin tab cannot open it a second time.
+- The verdict object the script leaves on GMGN's page for other tools is not put on pump.fun's page.
+- Trade reads that get no answer slow down: 8, 16, 32, then 60 seconds apart until one works.
+- A notification clicked while its coin tab is in the background opens a tab in front instead of moving the hidden one.
+
+**Kept on purpose**
+- One refusal from GMGN (HTTP 403 or 429) pauses every GMGN read in that tab for 60 seconds.
+- The red "do not buy" box is hidden with the panel. The corner button turns red instead.
+
+**Known, not changed**
+- On a page with strict style rules, the panel's styles go in through Tampermonkey. If such a page also rebuilds its `<head>`, they are not added again.
+- A spoken briefing can be blocked by the browser in a tab that has not been clicked yet.
+
+**Not verified on the real sites** (the build machine cannot reach them): the same list as under 5.2.1.
+
+**Under the hood**
+- 105 tests in total (`npm test`): 83 userscript, 16 engine, 6 bot. Browser runs on simulated pages (`npm run test:browser`): call flow (30 checks), edge cases (31), panel and corner button (28), the review cases (62). Of the first 46 review checks, 29 fail on 5.2.1 as it was.
 
 ### 5.2.1
 

@@ -5,7 +5,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 5.2.1** (`voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+- **Userscript 5.2.2** (scoring rules 5.2.1; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
   - Discord → coin page handoff (pump.fun by default, GMGN on request and for Bonk / Stonk.fun coins), live panel,
     chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab, Photon dock), backtest report with a
     table per rule, CSV export.
@@ -21,6 +21,10 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   - 5.2.1 = an audit of 5.2.0 (13 fixes, listed in the README; the main one: fees no longer cancel holder risk) +
     coins open on pump.fun (setting "Open coins on") + hide-to-corner button + version shown from the installed header.
     Every saved call carries `x49.rulesVer` (5.21); the verdict record and tables count only the running version.
+  - 5.2.2 = fixes from an independent review of 5.2.1's pump.fun code (11, listed in the README). No rule changed, so
+    `RULES_VER` stays 5.21. Main ones: the trade list on pump.fun no longer re-adds old trades; a call that no coin
+    tab took is opened from Discord after 6 s; bot stats are counted while the panel is hidden; a Bonk / Stonk.fun
+    call's GMGN tab keeps that call's records.
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -29,7 +33,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   engine's exit code (shared `makePosition`), Telegram alerts + daily report, JSONL events / daily / collected coins,
   state save + restore, `/health` and `/status`. Dockerfile and systemd unit. No wallet. 6 tests with a fake websocket.
   Hosting: Devin sets it up on an always-on server (Devin itself is not a host); the owner types the keys.
-- **Tests:** `npm test` (87: 65 userscript, 16 engine, 6 bot). Browser checks were run on simulated pages only: the real
+- **Tests:** `npm test` (105: 83 userscript, 16 engine, 6 bot). Browser checks (`npm run test:browser`, 151 checks) were run on simulated pages only: the real
   data sites are blocked from the build environment. Never run against real pump.fun or GMGN: pump.fun's page rules
   and in-page navigation, GMGN answering requests made from a pump.fun page, GMGN's fee field names and units.
 
@@ -45,6 +49,10 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 | Trading | The script never trades. Hotkeys (press GMGN's own buttons) are off by default and do not exist on pump.fun. |
 | Coin page | Calls open on **pump.fun** by default (setting "Open coins on"). pump.fun only for addresses ending in `pump`; Bonk and Stonk.fun coins open on GMGN. One receiver tab; only a tab on the wanted site takes the role by itself. |
 | GMGN data off-site | From a pump.fun page the script asks GMGN with a plain request (no Referer / Origin / User-Agent disguise, no relay tab). If GMGN refuses, the panel says so; the remedy is the setting, not a workaround. |
+| GMGN refusal | One 403 or 429 pauses **every** GMGN read in that tab for 60 s (kept on purpose: a refusal means back off everything). Reads that get no answer slow to 8, 16, 32, then 60 s apart. |
+| Who opens a call | A live coin tab on the wanted site takes it (`VTCore.callPlan`). With none, Discord opens one. A call no tab signed for within 6 s is opened from Discord. After 3 opened tabs in a row that never start the script, Discord opens no more and says why; one more try every 30 min; any tab that starts clears it. With two Discord tabs on the channel, the first to take the call's own browser lock announces and opens it. |
+| Background tabs | A tab in the background works only if it receives the calls, or for the first 3 minutes of a call whose coin the wanted site has no page for (`VTCore.callDuty`: a Bonk / Stonk.fun coin on GMGN while calls open on pump.fun). Any other background tab reads nothing and saves no record. |
+| Panel hidden | Hiding the panel to the corner stops nothing: data, bot counts and records go on. The red "do not buy" box is hidden with it; the corner button turns red instead. |
 | Fees paid | A Demand signal only (−2 to +2). Fees never soften a Risk check, remove a hard stop or stand in for live buyers. |
 | Missing data | Never scores as good data: no waiver, no bonus point and no CLEAN grade from a reading that is absent. |
 | Rules version | `RULES_VER` changes with every rule change; records and tables never pool versions. |
@@ -804,10 +812,12 @@ slippage (5–15% round trip on small trades), so paper trading comes first.
 - Stage-1 filter thresholds, or "use the defaults".
 - Meaning of "paid fees".
 - Check how real GMGN and Photon label Bonk and Stonk.fun coins (send the Photon / GMGN data report if they don't show up).
-- 5.2.1 on the real sites (nothing could be run against them from the build machine):
+- 5.2.2 on the real sites (nothing could be run against them from the build machine):
   - does the panel fill with GMGN data on a pump.fun page, or does it say "GMGN refused this page's request (403)"?
   - does a second call move the same pump.fun tab without a full reload?
   - does the panel's Fees number match the fee total GMGN shows for the same coin (field names and units are guesses)?
+  - does a pump.fun tab opened by a call start the script at all? If three in a row do not, Discord stops opening tabs
+    and its panel says how to switch back to GMGN.
 - Score decisions left open by the 5.2.1 audit (§3b): Demand's bar now that fees, net buyers and volume add up to +5 more;
   whether "DEX paid" should count as demand; whether rat / bait tags should count on top of the insider bag.
 - pump.fun callouts tool: are callouts made in the phone app only or also on the website, and what is the cooldown?

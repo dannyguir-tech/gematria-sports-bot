@@ -58,7 +58,7 @@ const SCRIPT = process.argv[2];
     console.log('D. Auto-open off');
     check('nothing opened', h.log.filter(x => x.kind === 'open').length === 0 && h.context.pages().length === 1);
     check('notification says so', h.log.some(x => x.kind === 'note' && /Auto-open is off/.test(x.text)), h.log.filter(x => x.kind === 'note').map(x => x.text).join(' || '));
-    check('Discord line explains', /Auto-open is off/.test(await txt(d, 'receiver') || ''), await txt(d, 'receiver'));
+    check('Discord line explains, and does not send you to a button that would not open calls either', /No pump\.fun tab is open and Auto-open is off: calls are saved and announced, not opened\./.test(await txt(d, 'receiver') || ''), await txt(d, 'receiver'));
     await h.browser.close(); }
   { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.receiver': {id: 'old-gmgn-tab', at: Date.now() + 60000}}});
     const d = await h.open('https://discord.com/channels/123/1531866550968254514');

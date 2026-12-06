@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VolTrak Steroids 5.2.1
+// @name         VolTrak Steroids 5.2.2
 // @namespace    voltrak-alert
-// @version      5.2.1
+// @version      5.2.2
 // @description  VolTrak calls from Discord open on pump.fun (or GMGN) with a live panel: GMGN holder data and trades (read-only), rug checks (dev, dev team, rat/insider tags, mint traps, top 10, launch block, funder), SOL fees paid as a demand signal, insider-exit alerts, a 4.3 baseline grade plus the 5.2.1 rules and verdict bar (no track record yet), Telegram pings, market-wide pump.fun activity, call backtest, and a coin monitor for GMGN and Photon lists. Hide it to a corner with Alt+V. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
 // @match        https://discord.com/*
 // @match        https://gmgn.ai/*
@@ -88,6 +88,31 @@ const VTCore = (() => {
   // every other coin (Bonk, Stonk.fun) opens on GMGN whatever the setting says.
   const coinSite = (mint, want) => want === 'pump' && /pump$/.test(String(mint)) ? 'pump' : 'gmgn';
   const coinURL = (mint, want) => coinSite(mint, want) === 'pump' ? pumpURL(mint) : gmgnURL(mint);
+  // What Discord does with a new call. A coin tab on the wanted site that holds the receiver role takes it ('receiver').
+  // With none, Discord opens the coin itself ('open'). misses = tabs it opened on the wanted site since a coin tab last
+  // held the role; a tab that starts the script takes the role and clears the count. While the tab opened last is less
+  // than 20 s old and has not started yet, a new call waits for it instead of opening a second tab ('opening'). After
+  // 3 tabs in a row that never started, nothing more is opened ('paused'), with one more try every 30 min.
+  // A coin the wanted site has no page for (Bonk or Stonk.fun with pump.fun wanted) always gets its own tab.
+  // confirmMs: how long a tab has to sign for a call handed to it before Discord opens the call itself.
+  const SPAWN = Object.freeze({gapMs: 20000, maxMiss: 3, retryMs: 1800000, confirmMs: 6000});
+  function callPlan({alive, own, auto, sinceSpawn, misses}) {
+    if (!auto) return 'off';
+    if (alive) return 'receiver';
+    if (!own) return 'open';
+    if (misses > 0 && sinceSpawn <= SPAWN.gapMs) return 'opening';
+    if (misses >= SPAWN.maxMiss && sinceSpawn <= SPAWN.retryMs) return 'paused';
+    return 'open';
+  }
+  // A call for a coin the receiving site has no page for lands in a tab on the other site, and no tab holds the receiver
+  // role there. For the call's first 3 minutes that tab does the record keeping a receiver would do (callDuty).
+  // site = the tab's own site, want = where calls open, call = the newest call for the coin on screen.
+  const DUTY_MS = 180000;
+  function callDuty(site, want, mint, call, now) {
+    if (!mint || !call || site === want || coinSite(mint, want) !== site) return false;
+    const age = now - call.messageAt;
+    return !call.historical && !call.manual && age >= 0 && age <= DUTY_MS;
+  }
   const poolsFor = (rows, mint) => (Array.isArray(rows) ? rows : []).filter(p => p?.chainId === 'solana' && p.baseToken?.address === mint && number(p.priceUsd) > 0);
   // Deepest pool wins. The previous pool is kept only while it is at least half as deep, so a token that migrates
   // off its bonding curve moves to the new pool instead of staying pinned to the dead one.
@@ -488,6 +513,36 @@ const VTCore = (() => {
     return {at, side, usd: number(x.amount_usd) || 0, sol: quoteMint === WSOL_MINT ? quote : null, quote, quoteMint, amount: number(x.base_amount), price: number(x.price_usd), wallet: x.maker || null,
       feeSol, feeUsd: number(x.gas_usd),
       hash: x.tx_hash || null, mint: x.token_address || null, ex: null, tags: null, src: 'api'};
+  }
+  // One key per trade, so the same trade is never listed twice. A row from GMGN's list without a transaction hash
+  // falls back to time + side + wallet + size; with neither a hash nor a wallet it cannot be told apart: no key.
+  const tradeKey = t => t.hash ? t.hash + ':' + t.side + ':' + t.wallet + ':' + t.amount : t.src === 'api' && t.wallet ? 'n:' + t.at + ':' + t.side + ':' + t.wallet + ':' + t.amount : null;
+  // One page of GMGN's trade list (newest first) against the trades a tab already holds (`known` keys) and the ones
+  // taken from earlier pages of the same read (`seen`). `edge` is the oldest moment the tab keeps: a row before it is
+  // never added and ends the read, because everything the tab keeps is then covered (5.2.1 added such rows again after
+  // every clean-up, so a slow coin's list kept switching between its last 50 trades and its last 6 minutes).
+  // met = a trade already held was reached, so nothing was missed since the last read. A row with no key is skipped.
+  function tradePage(rows, known, seen, edge) {
+    const fresh = []; let joined = false, met = false, oldest = null;
+    for (const t of Array.isArray(rows) ? rows : []) {
+      if (!t || !Number.isFinite(t.at)) continue;
+      const key = tradeKey(t);
+      if (key && known.has(key)) { joined = met = true; continue; }
+      if (t.at < edge) { joined = true; continue; }
+      oldest = Math.min(oldest ?? t.at, t.at);
+      if (!key || seen.has(key)) continue;
+      seen.add(key); fresh.push(t);
+    }
+    return {fresh, joined, met, oldest};
+  }
+  // From when the kept list is whole after a read started at `now` (r = the pages' results put together). A read that
+  // ran out of pages before it met a held trade or the window's edge is whole only from its oldest row. One that
+  // reached the edge without meeting a held trade is whole from that edge when it is the first read, or the one before
+  // it is older than the window (`keep` ms); otherwise the earlier reads already cover what lies before the edge.
+  function tradeSince(first, r, lastAt, now, keep) {
+    if (!r.joined) return r.oldest != null ? Math.max(first || 0, r.oldest) : first || 0;
+    if (!r.met && (!lastAt || now - lastAt > keep)) return Math.max(first || 0, now - keep);
+    return first || 0;
   }
   function tradeFeeStats(trades, solUsd = null) {
     const seen = new Set();
@@ -1864,15 +1919,15 @@ const VTCore = (() => {
   }
   return {BOT_PARAMS,BOT_FILTERS,botSafety,botDecide,botFeatures,BOT_EXITS,BOT_RUG,exitNew,exitClock,exitStep,exitLevels,mintRisk,pumpReserves,slipPlan,tapeSigma,tapeCrowd,organicShare,
     themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monAlertReasons,dayIndex,dayStats,discipline,
-    AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,exitAbsorbed,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
-    candles,mergeCandles,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
+    AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,exitAbsorbed,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,SPAWN,callPlan,DUTY_MS,callDuty,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
+    candles,mergeCandles,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeKey,tradePage,tradeSince,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
     RUG,SYSTEM_PROGRAM,TIP_ACCOUNTS,txMint,rugState,rugHolding,rugTx,tradeTokens,rugTrade,rugPrune,rugCatch,rugVerify,HOLDER_GAP_MAX,holderTrust,devNowVerified,creatorCheck,creatorUsable,senderTrust,rugRanked,rugTop,rugLaunch,rugSnap,rugScan,funderOf,rugGrade,rugGradeAt,rugLine,FEATURES,gmgnParse,roleOfTags,insiderGroup,EXIT,exitStats,scoreCoin,b58decode,b58encode,pumpCreator,devFlow,WSOL_MINT};
 })();
 /* CORE END */
 // The script's own name and version, read from Tampermonkey's header when it runs there. One source, so the panel can
 // never show a different version from the one installed. The fallback is for tests and plain pages: keep it equal to @version.
 const VTS_NAME = 'VolTrak Steroids';
-const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.2.1';
+const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.2.2';
 // The small corner button that stands in for a hidden panel: 34 px, dimmed until the pointer is on it, ringed in the
 // verdict colour. It is styled through its style object only (no style sheet), so no page rule can block it.
 function vtsLauncher(onOpen) {
@@ -3411,7 +3466,7 @@ function start() {
   if (!DISCORD && !COIN) return;
   const DEFAULT_CHANNEL='1531866550968254514', AUTHOR='voltrak', AUTHOR_ID='', PREFIX='vts3.';
   const DEX='https://api.dexscreener.com/tokens/v1/solana/', GT='https://api.geckoterminal.com/api/v2/networks/solana/';
-  const CURRENT_MS=3000, TRACK_MS=10000, FLOW_MS=6000, RECEIVER_TTL=90000, LEAVE_GRACE=20000, TP_MS=4000;
+  const CURRENT_MS=3000, TRACK_MS=10000, FLOW_MS=6000, RECEIVER_TTL=90000, LEAVE_GRACE=20000, TP_MS=4000, KEEP_MS=360000;
   const get=(k,d)=>GM_getValue(PREFIX+k,d), set=(k,v)=>GM_setValue(PREFIX+k,v);
   // Settings → "Open coins on": the site new calls open on. pump.fun by default; GMGN for the coins pump.fun has no page for.
   const wantSite=()=>get('openOn','pump')==='gmgn'?'gmgn':'pump', coinLink=mint=>VTCore.coinURL(mint,wantSite());
@@ -3434,11 +3489,16 @@ function start() {
   let note=replacedOld?'⚠ 2 VolTrak scripts enabled in Tampermonkey — disable old ('+replacedOld+')':'', noteUntil=replacedOld?Date.now()+45000:0;
   const notice=t=>{note=t;noteUntil=Date.now()+8000;};
   let status='Starting', current=VTCore.mintFromURL(location.href), fetchError='', polling=false;
-  let snapshot=null, lastMint=current, lastResponse=0, lastTracked=0, dexPause=0, isReceiver=false;
+  let snapshot=null, lastMint=current, lastResponse=0, lastTracked=0, dexPause=0, isReceiver=false, onCall=false;
+  // A tab in the background works only while it has a job. Either it receives the calls, or it shows a call's coin
+  // that the receiving site has no page for (a Bonk or Stonk.fun coin while calls open on pump.fun): no tab receives
+  // for that site, so for the first 3 minutes of the call this tab keeps the call's records itself (bot stats at
+  // 60 s and 120 s, the saved verdict, the Telegram update), in front or not. onCall is set once a second in tick().
+  const idle=()=>document.hidden&&!isReceiver&&!onCall;
   let flow=null, flowError='', flowing=false, lastFlow=0, flowPause=0, gtPools={};
   let live=null;
   let myWallet=String(get('myWallet','')||'').trim();
-  const resetLive=mint=>{live={mint,since:Date.now(),first:0,at:0,stat:null,trades:[],keys:new Set(),prunedAt:Date.now(),prof:new Map(),profVer:0,fill:null,mine:mint&&myWallet?get('mine.'+mint,[]):[],posNoted:null};};resetLive(current);
+  const resetLive=mint=>{live={mint,since:Date.now(),first:0,at:0,stat:null,trades:[],keys:new Set(),prunedAt:Date.now(),prof:new Map(),profVer:0,fill:null,gapAt:0,mine:mint&&myWallet?get('mine.'+mint,[]):[],posNoted:null};};resetLive(current);
   function mineAdd(t,mint){
     if(!myWallet||t.wallet!==myWallet||live.mint!==mint)return;
     const id=t.hash?t.hash+'|'+t.side:t.at+'|'+t.side+'|'+t.usd;
@@ -3453,7 +3513,7 @@ function start() {
     org:r.orgShare==null?null:+r.orgShare.toFixed(1),orgN:r.orgN,rules:[r.byRule.txWash,r.byRule.fastTrip,r.byRule.churn,r.byRule.bump],
     tagRules:[r.byRule.washTag,r.byRule.mev,r.byRule.heavy,r.byRule.lifeChurn,r.byRule.mirror],possible:r.possibleShare==null?null:+r.possibleShare.toFixed(1),app:r.appShare==null?null:+r.appShare.toFixed(1),dust:r.dustShare==null?null:+r.dustShare.toFixed(1),labeled:r.profiled==null?null:Math.round(r.profiled),complete});
   function recordBots(leaving=false){
-    if(!COIN||!isReceiver||!live?.mint)return;
+    if(!COIN||!(isReceiver||onCall)||!live?.mint)return;
     const now=Date.now();
     for(const c of calls()){
       if(c.historical||c.manual||c.mint!==live.mint||now<c.messageAt||now-c.messageAt>15*60000)continue;
@@ -3497,7 +3557,7 @@ function start() {
     }catch(_){}
     finally{if(live.mint===mint){live.fill.busy=false;soon();}}
   }
-  const tradeKey=t=>t.hash?t.hash+':'+t.side+':'+t.wallet+':'+t.amount:t.src==='api'&&t.wallet?'n:'+t.at+':'+t.side+':'+t.wallet+':'+t.amount:null;
+  const tradeKey=VTCore.tradeKey;
   const liveFresh=()=>!!live&&live.mint===current&&Date.now()-live.at<20000;
   const knownSupply=()=>current?((gmS.mint===current&&gmS.G?.supply)||rugLive.get(current)?.ver?.supply||rugLive.get(current)?.S?.supply||null):null;
   const liveNow=bots=>{
@@ -3523,6 +3583,7 @@ function start() {
   const addCSS=(css,el)=>{if(el&&el.sheet)return;try{if(typeof GM_addStyle==='function')GM_addStyle(css);}catch(_){}};
   addCSS(PAGE_CSS,root.querySelector('style'));
   // A page that rebuilds its <body> after loading (pump.fun and GMGN are both single-page apps) can drop the panel: put it back.
+  // Every <style> of the panel sits inside it, so the styles come back with it.
   setInterval(()=>{if(!root.isConnected&&document.body&&!document.getElementById('vts-root'))document.body.appendChild(root);if(root.hidden&&root.isConnected)launch.attach();},1500);
   const TEXT=Object.getOwnPropertyDescriptor(Node.prototype,'textContent'), REPLACE=Element.prototype.replaceChildren, els=new Map();
   function lean(e){
@@ -3535,9 +3596,9 @@ function start() {
     return e;
   }
   const $=key=>{let e=els.get(key);if(!e||!e.isConnected){e=root.querySelector('[data-vts="'+key+'"]');if(e)els.set(key,lean(e));}return e;};
-  $('discord').hidden=!DISCORD; $('gmgn').hidden=!COIN; $('foot-gmgn').hidden=!COIN; $('history-row').hidden=!DISCORD; $('census-copy').parentElement.hidden=!GMGN;
+  $('discord').hidden=!DISCORD; $('gmgn').hidden=!COIN; $('claim').hidden=!COIN; $('history-row').hidden=!DISCORD; $('census-copy').parentElement.hidden=!GMGN;
   root.dataset.site=SITE;
-  const tabKey='tab.'+(COIN?'gmgn':'discord');
+  const tabKey='tab.'+(PUMP?'pump':COIN?'gmgn':'discord');
   root.querySelector('[data-tab="live"]').hidden=!COIN;
   function showTab(name){
     if((name==='live'||name==='scanner')&&!COIN||name==='scanner'&&!VTMon||!root.querySelector('[data-pane="'+name+'"]'))name=COIN?'live':'calls';
@@ -3549,6 +3610,8 @@ function start() {
   $('market-strip').onclick=()=>showTab('market');
   $('autoload').checked=get('autoload',true); $('sound').checked=get('sound',true); $('trades').checked=get('trades',true);
   $('autoload').onchange=()=>set('autoload',$('autoload').checked);
+  if(!COIN)$('autoload').parentElement.title='Open new calls by themselves: in the coin tab that receives calls, or in a new tab when none is open';
+  GM_addValueChangeListener(PREFIX+'autoload',(k,o,v,remote)=>{if(remote)$('autoload').checked=get('autoload',true);render();});
   $('sound').onchange=()=>set('sound',$('sound').checked);
   $('late-alerts').checked=get('lateAlerts',false);$('late-alerts').onchange=()=>set('lateAlerts',$('late-alerts').checked);
   $('trades').onchange=()=>{set('trades',$('trades').checked);flow=null;flowError='';render();};
@@ -3716,12 +3779,14 @@ function start() {
     e.replaceChildren(node('span','lbl','Backtest'),node('b','',signed(b.ev,1)+'%'),node('span','',' per trade'+(b.evLo!=null?' ('+signed(b.evLo)+' to '+signed(b.evHi)+')':'')+' · '+b.n+' call'+(b.n===1?'':'s')+' · '
       +(so.length?'held up: '+so.slice(0,2).map(x=>x.name+' '+x.label+' '+signed(x.diff)+' pts').join('; '):b.standouts?'no rule has held up yet':'open the report again to list the rules that held up')));
   }
-  let botCache={key:'',vb:null};
+  let botCache={key:'',vb:null,at:0};
   function renderBots(now){
     const cell=$('vol-bots'), on=live&&live.mint===current&&live.trades.length>0&&(now-live.at<60000||!!live.fill?.pages&&!live.fill.busy);
     const key=on?live.mint+'|'+live.trades.length+'|'+live.profVer+'|'+Math.floor(now/3000):'';
-    if(on&&key!==botCache.key&&!root.hidden&&!document.hidden)botCache={key,vb:VTCore.botFlow(live.trades,now-300000,now,VTCore.VB,live.prof)};
-    const vb=on&&botCache.key.startsWith(live.mint+'|')?botCache.vb:null;
+    // Counted while the panel is hidden to the corner too, and in a background tab that has a job (idle): the corner
+    // button, the saved verdict and the Telegram update all use these numbers. A reading older than 20 s is no reading.
+    if(on&&key!==botCache.key&&!idle())botCache={key,at:now,vb:VTCore.botFlow(live.trades,now-300000,now,VTCore.VB,live.prof)};
+    const vb=on&&botCache.key.startsWith(live.mint+'|')&&now-botCache.at<=20000?botCache.vb:null;
     if(!vb||!vb.n||vb.botShare==null){
       cell.className='cell bots na';$('bots-pct').textContent='—';$('bots-level').textContent='No data';$('bots-level').className='tag';$('bots-bar').style.setProperty('--p','0%');
       $('bots-org').textContent=live?.fill?.busy?'loading the last 5 min…':on?'no trades in the last 5m':'needs GMGN live trades';cell.title='Volume bots need GMGN’s live trade feed for the coin on screen.';return null;
@@ -3754,12 +3819,13 @@ function start() {
     $('status').textContent=(Date.now()<noteUntil?note+' · ':'')+status+(hasLocks?'':' · Web Locks unavailable: tab coordination is best effort');
     const C=VTLive.census();$('census').textContent=GMGN?(C.frames?'GMGN feed: '+C.frames+' frames since '+new Date(C.since).toLocaleTimeString()+' · channels: '+Object.keys(C.channels).slice(0,8).join(', ')+' · trade fields: '+(C.keys.token_activity||[]).join(', '):'GMGN feed: no frames seen yet in this tab.'):'Open a GMGN token tab to run the data check there.';
     if(DISCORD){
-      const want=wantSite(), wn=SITE_NAME[want], alive=wantAlive();
+      const want=wantSite(), wn=SITE_NAME[want], alive=wantAlive(), auto=get('autoload',true), stuck=!alive&&auto&&get('spawnMiss',0)>=VTCore.SPAWN.maxMiss;
       root.dataset.tone='unknown';
       $('dot').className='dot '+(alive?'ok':'warn');
-      $('receiver').textContent=alive?'A '+wn+' tab is connected: new calls open there automatically.'
-        :get('autoload',true)?'No '+wn+' tab is open: the next call opens one by itself.'
-        :'No '+wn+' tab is open and Auto-open is off: open a coin on '+wn+' and press “Use this tab for calls”.';
+      $('receiver').textContent=alive?(auto?'A '+wn+' tab is connected: new calls open there automatically.':'A '+wn+' tab is connected, but Auto-open is off: calls are saved and announced, not opened.')
+        :!auto?'No '+wn+' tab is open and Auto-open is off: calls are saved and announced, not opened.'
+        :stuck?'The last '+VTCore.SPAWN.maxMiss+' tabs opened on '+wn+' never started this script, so calls are not opened by themselves for now (one more try every 30 min). Open a coin on '+wn+' yourself: if no VolTrak panel shows up there, set Settings → “Open coins on” to '+SITE_NAME[want==='pump'?'gmgn':'pump']+'.'
+        :'No '+wn+' tab is open: the next call opens one by itself.';
       $('discord').className='recv'+(alive?' ok':'');
       $('mini-text').textContent=alive?wn+' ready':'no '+wn+' tab';$('mini-text').className='m-text '+(alive?'pos':'warnc');
       return;
@@ -3875,6 +3941,8 @@ function start() {
     if(COIN&&site===SITE){if(VTCore.mintFromURL(location.href)!==mint)openToken(mint);return;}
     GM_openInTab(site==='pump'?VTCore.pumpURL(mint):VTCore.gmgnURL(mint),{active:true,insert:true});
   }
+  // From a notification click: a tab in the background would move where its owner is not looking, so it opens a tab in front instead.
+  const showCoin=mint=>{if(COIN&&document.hidden)GM_openInTab(coinLink(mint),{active:true,insert:true});else goCoin(mint);};
   const PP='wss://pumpportal.fun/api/data', SOL='So11111111111111111111111111111111111111112', tape=VTCore.marketTape();
   let pp=null, ppStatus='off', ppSince=0, ppTries=0, ppNext=0, ppTrades=0, ppMsgs=0, ppErr='', ppLast='', ppClose=null, solUsd=null, solAt=0, solTry=0, lastSnap=0;
   function marketConnect(){
@@ -4043,7 +4111,7 @@ function start() {
       if(!get('lateAlerts',false))return;
       for(const [c,d,change] of fresh){
         GM_notification({title:'VolTrak +'+d+' min · '+c.name,text:'Still above the call price ('+(change>=0?'+':'')+change.toFixed(0)+'%) and trading. Not a buy signal: see the backtest report. Click to open the coin.',timeout:15000,
-          onclick:()=>goCoin(c.mint)});
+          onclick:()=>showCoin(c.mint)});
         say('VolTrak. '+c.name+'. '+d+' minute check: above call price.');
       }
     });}finally{lateBusy=false;}
@@ -4285,7 +4353,10 @@ function start() {
     if(!L?.S||L.status!=='ok'||L.catching||!rpcUrl()||document.hidden||Date.now()-L.startedAt>RUG_LIVE_MS)return;
     if(!L.complete){if(!L.verifying&&Date.now()-(L.verTried||0)>60000){L.verifying=true;rugVerifyNow(L).finally(()=>{L.verifying=false;soon();});}return;}
     const due=L.pendingSave&&L.call&&Date.now()-L.call.messageAt>RUG_SAVE_AFTER&&Date.now()-L.lastCatch>5000;
-    if(!due&&Date.now()-L.lastCatch<(Date.now()-VTLive.lastFrame()<15000?120000:20000))return;
+    // Trades arriving live already feed dev sales, so the chain is re-read every 2 min; without a live feed, every 20 s.
+    // Live = GMGN's socket, or on pump.fun the trade list read every few seconds with no hole in the last 2 min.
+    const feedAt=Math.max(VTLive.lastFrame(),live.mint===L.mint&&Date.now()-(live.gapAt||0)>120000?live.at:0);
+    if(!due&&Date.now()-L.lastCatch<(Date.now()-feedAt<15000?120000:20000))return;
     rugCatchUp(L);
   }
   function rugFeed(L,t){
@@ -4469,7 +4540,7 @@ function start() {
   function gmTick(){
     if(!COIN||!current||!get('gmOn',true))return;
     if(gmS.mint!==current)gmReset(current);
-    if(gmS.busy||Date.now()<gmS.pauseTill||(document.hidden&&!isReceiver))return;
+    if(gmS.busy||Date.now()<gmS.pauseTill||idle())return;
     const c=callFor(current), since=Math.min(Date.now()-gmS.opened,c&&!c.historical?Date.now()-c.messageAt:Infinity);
     if(gmS.tried&&Date.now()-gmS.tried<(since<GMX.fastFor?GMX.fast:GMX.slow))return;
     gmPull(current);
@@ -4517,7 +4588,7 @@ function start() {
   let jupS={mint:null,at:0,tried:0,busy:false,res:null};
   const allInOf=jr=>jr?.roundTrip==null?null:Math.max(0,jr.roundTrip)+2*Math.max(0,+get('feePct',1)||0)+200*Math.max(0,+get('feeSol',0)||0)/jr.size;
   async function jupTick(){
-    if(!COIN||!current||!get('jupOn',true)||jupS.busy||document.hidden&&!isReceiver)return;
+    if(!COIN||!current||!get('jupOn',true)||jupS.busy||idle())return;
     if(jupS.mint!==current)jupS={mint:current,at:0,tried:0,busy:false,res:null};
     if(Date.now()-jupS.tried<15000)return;
     const mint=current, size=Math.max(0.001,+get('tradeSol',0.1)||0.1), lam=Math.round(size*1e9);
@@ -4618,7 +4689,7 @@ function start() {
     return vx.scan;
   }
   async function vxDex(mint,symbol){
-    if(!vxOn()||vx.mint!==mint||vx.dexAt&&Date.now()-vx.dexAt<600000||document.hidden&&!isReceiver)return;
+    if(!vxOn()||vx.mint!==mint||vx.dexAt&&Date.now()-vx.dexAt<600000||idle())return;
     vx.dexAt=Date.now();const d={paid:null,boosts:null,twin:null}, liq=p=>VTCore.number(p.liquidity?.usd)||0;
     const o=await http('https://api.dexscreener.com/orders/v1/solana/'+mint);if(vx.mint!==mint)return;
     if(Array.isArray(o.data))d.paid=o.data.some(x=>x?.status==='approved');
@@ -4712,7 +4783,8 @@ function start() {
     }
     if(get('briefingOn',true)&&vx.said!==current&&v.mode!=='scan'&&['CLEAN','RISKY','AVOID'].includes(ls.score.grade)&&!document.hidden){vx.said=current;
       try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance((c?.name||'Token')+'. '+v.title.replace(/\s*—\s*/g,', ')+'. '+(v.why[0]||''));u.rate=1.12;speechSynthesis.speak(u);}catch(_){}}
-    try{const pw=typeof unsafeWindow!=='undefined'?unsafeWindow:window, o={mint:current,name:c?.name||null,symbol:c?.symbol||ls.scan?.symbol||null,verdict_mode:v.mode,verdict_title:v.title,verdict_badge:v.badge,verdict_why:v.why.join(' · '),
+    // For tools on the GMGN page, as before. Nothing is handed to pump.fun's page.
+    if(GMGN)try{const pw=typeof unsafeWindow!=='undefined'?unsafeWindow:window, o={mint:current,name:c?.name||null,symbol:c?.symbol||ls.scan?.symbol||null,verdict_mode:v.mode,verdict_title:v.title,verdict_badge:v.badge,verdict_why:v.why.join(' · '),
       grade:ls.score.known?ls.score.grade:null,base_grade:ls.base.known?ls.base.grade:null,buy_share:share==null?null:Math.round(share),mc_usd:mc>0?Math.round(mc):null,stealth_pct:st?+st.stealthPct.toFixed(1):null,total_cabal_pct:ls.score.total==null?null:+ls.score.total.toFixed(1),
       fees_sol:ls.x?.feesSol!=null?+ls.x.feesSol.toFixed(3):null,fee_tier:ls.score.feeTier??0,holding_bundle:!!ls.score.holding,smart_holding:st?.smart.holding??null,smart_dumping:st?.smart.dumping??null,floor_mc_usd:st?.floor?.mc?Math.round(st.floor.mc):null,top_1m_buyer_pct:tr?.top1?Math.round(tr.top1.share):null,same_size_buys:tr?.clone?.count||0,
       size_cap_sol:safe,updated_at:new Date(now).toISOString()};
@@ -4731,7 +4803,7 @@ function start() {
 #vts-root .tools input{width:72px;padding:3px 5px;font-size:11px}
 #vts-root .tools .coach{display:grid;gap:3px;padding:6px 8px;border-radius:8px;border:1px solid var(--line2,#2b3848)}
 #vts-root .tools .coach.sell{border-color:var(--sell,#ff5468);background:rgba(255,84,104,.08)}
-#vts-root .tools.stop{border-color:var(--sell,#ff5468);background:rgba(255,84,104,.06)}`;document.head.appendChild(st);addCSS(st.textContent,st);})();
+#vts-root .tools.stop{border-color:var(--sell,#ff5468);background:rgba(255,84,104,.06)}`;root.appendChild(st);addCSS(st.textContent,st);})();
   const mintCache=()=>get('mintInfo',{});
   function mintInfoOf(mint){const m=mintCache()[mint];return m&&Date.now()-m.at<86400000?m.r:undefined;}
   async function mintTick(){
@@ -4813,7 +4885,7 @@ function start() {
         const key=e.type==='partial'?'partial':'exit';if(p.said.includes(key))continue;p.said.push(key);changed=true;
         const name='$'+(p.sym||p.mint.slice(0,4)), m=(p.lastPrice/p.entryPrice-1)*100, title=(e.type==='partial'?'SELL '+Math.round(pol.tpFrac*100)+'% · ':'SELL ALL · ')+name;
         const text=(e.type==='partial'?'+'+Math.round(pol.tp*100)+'% reached: your rule takes profit here':REASON[e.reason]||e.reason)+' · now '+signed(m,1)+'% vs your entry';
-        try{GM_notification({title:'Exit coach · '+title,text,timeout:20000,onclick:()=>goCoin(p.mint)});}catch(_){}
+        try{GM_notification({title:'Exit coach · '+title,text,timeout:20000,onclick:()=>showCoin(p.mint)});}catch(_){}
         if(get('coachTg',true)&&tgReady())tgSend('Exit coach · '+title+'\n'+text+'\n'+coinLink(p.mint));
         if(p.mint===current)flash();
       }
@@ -5020,8 +5092,9 @@ function start() {
     say([rv.wait&&!rv.S?'Chain: '+rv.wait+'.':'',rv.note,gmS.err?'GMGN: '+gmS.err+'.':'',!get('gmOn',true)?'GMGN token data is off (Settings).':''].filter(Boolean).join(' '));
   }
   // Wait up to 8s while gmPull or backfillTrades is still in flight so we never freeze a 1-of-5 PARTIAL snapshot.
+  // A background tab with no job (idle) counts no bot stats and reads no trades: it never saves the record.
   function gmSnapshot(c,ls,now){
-    if(!c||c.historical||c.manual||c.unverified||gmS.mint!==c.mint||!gmFresh(now)||now-c.messageAt>180000||get('gm.'+c.id,null))return;
+    if(!c||c.historical||c.manual||c.unverified||gmS.mint!==c.mint||!gmFresh(now)||now-c.messageAt>180000||idle()||get('gm.'+c.id,null))return;
     if((gmS.busy||live.fill?.busy)&&now-gmS.opened<8000)return;
     const L=rugLive.get(c.mint);
     if(rpcUrl()&&L?.status!=='ok'&&L?.status!=='error'&&now-c.messageAt<30000)return;
@@ -5290,9 +5363,12 @@ function start() {
   async function ownReceiver(force=false){
     return locked('receiver',()=>{
       const r=receiver(), want=wantSite(), mine=r?.id===TAB;
-      if(!force&&SITE!==want){if(mine)set('receiver',null);return false;}
-      if(force||!receiverAlive(r)||mine||receiverSite(r)!==want){set('receiver',{id:TAB,at:Date.now(),site:SITE});return true;}
-      return false;
+      // A coin tab that holds the role proves the script runs on this site: Discord's count of tabs that never started is cleared.
+      const claim=()=>{set('receiver',{id:TAB,at:Date.now(),site:SITE});if(get('spawnMiss',0))set('spawnMiss',0);return true;};
+      // The owner's press writes the claim before the site setting, so tabs that re-decide on the new setting already see who holds the role.
+      if(force){claim();if(COIN&&SITE!==want)set('openOn',SITE);return true;}
+      if(SITE!==want){if(mine)set('receiver',null);return false;}
+      return !receiverAlive(r)||mine||receiverSite(r)!==want?claim():false;
     });
   }
   let receiving=false;
@@ -5317,7 +5393,7 @@ function start() {
   }
   async function poll(force=false){
     if(!COIN||polling||!current)return;
-    const now=Date.now(), visible=!document.hidden;
+    const now=Date.now(), visible=!document.hidden||onCall;
     if(!force&&now<dexPause)return;
     const dueTracked=isReceiver&&(force||now-lastTracked>=TRACK_MS), dueCurrent=force||(visible&&now-lastResponse>=(liveFresh()?TRACK_MS:CURRENT_MS));
     if(!dueTracked&&!dueCurrent)return;
@@ -5351,7 +5427,7 @@ function start() {
   async function pollFlow(force=false){
     if(!COIN||flowing||!current||!get('trades',true)||liveFresh()||Date.now()-get('bt.busy',0)<30000)return;
     const now=Date.now(), mint=current, dexPair=snapshot?.pair;
-    if(!force&&(now<flowPause||now-lastFlow<FLOW_MS||(document.hidden&&!isReceiver)))return;
+    if(!force&&(now<flowPause||now-lastFlow<FLOW_MS||idle()))return;
     if(!dexPair)return;
     flowing=true;lastFlow=now;
     try{
@@ -5373,7 +5449,7 @@ function start() {
     setInterval(fn,ms);
     try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),'+ms+')'],{type:'text/javascript'})));w.onmessage=()=>{if(document.hidden)fn();};}catch(_){}
   }
-  $('claim').onclick=async()=>{if(COIN&&wantSite()!==SITE){set('openOn',SITE);const e=$('open-on');if(e)e.value=SITE;}await ownReceiver(true);isReceiver=true;notice('This tab receives calls · new calls open on '+SITE_NAME[SITE]);render();await poll(true);pollFlow(true);};
+  $('claim').onclick=async()=>{await ownReceiver(true);{const e=$('open-on');if(e)e.value=wantSite();}isReceiver=true;notice('This tab receives calls · new calls open on '+SITE_NAME[SITE]);render();await poll(true);pollFlow(true);};
   $('refresh').onclick=()=>{poll(true);pollFlow(true);};
   $('bt-run').onclick=()=>runBacktest();$('bt-history').onclick=()=>loadHistory();$('bt-report').onclick=()=>openReport();$('copy').onclick=()=>{if(current)GM_setClipboard(current,'text');};
   $('initials').onclick=()=>{
@@ -5399,56 +5475,54 @@ function start() {
   GM_addValueChangeListener(PREFIX+'myWallet',(k,o,v,remote)=>{if(!remote)return;myWallet=String(v||'').trim();$('my-wallet').value=myWallet;live.mine=myWallet&&live.mint?get('mine.'+live.mint,[]):[];render();});
   GM_addValueChangeListener(PREFIX+'manual',()=>{callsCache=null;render();});
   GM_addValueChangeListener(PREFIX+'marketSnap',()=>{if(!(COIN&&isReceiver))renderMarket();});
-  GM_addValueChangeListener(PREFIX+'openOn',(k,o,v,remote)=>{if(remote){const e=$('open-on');if(e)e.value=wantSite();}render();});
+  GM_addValueChangeListener(PREFIX+'openOn',(k,o,v,remote)=>{if(remote){const e=$('open-on');if(e)e.value=wantSite();}if(get('spawnMiss',0))set('spawnMiss',0);render();});
   GM_addValueChangeListener(PREFIX+'bt.done',()=>renderBt());
   GM_addValueChangeListener(PREFIX+'late',()=>renderLate());
   every(5000,lateChecks);every(15000,renderLate);every(5000,rugTick);
   GM_addValueChangeListener(PREFIX+'rugIds',()=>{rugIdx=null;});
   // pump.fun has no GMGN socket to listen to, so the same trades are read from GMGN's trade list every few seconds.
-  // Up to 4 pages per round until a trade already known shows up; if none does, trades were missed in between and
-  // the minute windows are marked incomplete from that point (live.first) instead of looking whole.
-  let tpBusy=false, tpAt=0;
+  // Up to 4 pages per round, until a trade already held shows up or a row older than the 6 minutes this tab keeps.
+  // If neither does, trades were missed in between: the minute windows are marked incomplete from that point
+  // (live.first) instead of looking whole, and the chain is asked sooner (live.gapAt). A round that gets no answer
+  // slows the next ones down: 8, 16, 32, then 60 s apart until one works.
+  let tpBusy=false, tpAt=0, tpFail=0;
   async function tradePoll(){
     if(!PUMP||tpBusy||!current||live.mint!==current||!get('gmOn',true)||Date.now()<gmS.pauseTill||live.fill?.busy)return;
-    if(document.hidden&&!isReceiver)return;
+    if(idle())return;
     const now=Date.now(), mint=current;
-    if(now-tpAt<(document.hidden?2*TP_MS:TP_MS))return;
+    if(now-tpAt<Math.min(60000,TP_MS*2**Math.min(tpFail,4))*(document.hidden?2:1))return;
     tpBusy=true;tpAt=now;
+    let end='fail';
     try{
-      // "joined" = this read reached a trade already known, so nothing was missed since the last read.
-      // With nothing known yet (a coin with no trades until now, or the opening history read failed) one page is the start.
-      const fresh=[], empty=!live.trades.length;let cursor=null, joined=false, oldest=null, got=false;
-      for(let page=0;page<4&&!joined;page++){
+      const fresh=[], seen=new Set(), R={joined:false,met:false,oldest:null};let cursor=null;
+      for(let page=0;page<4&&!R.joined;page++){
         const r=await gmGet('/vas/api/mul-region/token_trades_v2/sol/'+mint+'?limit=50'+(cursor?'&cursor='+encodeURIComponent(cursor):''));
-        if(live.mint!==mint)return;
+        if(live.mint!==mint){end='moved';return;}
         if(r.limited){gmS.pauseTill=Date.now()+60000;break;}
         const list=r.data?.data?.history;if(!Array.isArray(list))break;
-        got=true;
-        for(const x of list){
-          putProf(VTCore.gmgnMaker(x));
-          const t=VTCore.gmgnApiTrade(x);if(!t||t.mint&&t.mint!==mint)continue;
-          oldest=Math.min(oldest??t.at,t.at);
-          const key=tradeKey(t);
-          if(key&&live.keys.has(key)){joined=true;continue;}
-          if(key)live.keys.add(key);fresh.push(t);
-        }
+        end='ok';
+        const rows=[];
+        for(const x of list){putProf(VTCore.gmgnMaker(x));const t=VTCore.gmgnApiTrade(x);if(t&&!(t.mint&&t.mint!==mint))rows.push(t);}
+        const p=VTCore.tradePage(rows,live.keys,seen,now-KEEP_MS);
+        fresh.push(...p.fresh);R.joined=p.joined;R.met=R.met||p.met;if(p.oldest!=null)R.oldest=Math.min(R.oldest??p.oldest,p.oldest);
         cursor=r.data?.data?.next||null;
-        if(empty||!list.length||!cursor)joined=true;
+        if(!list.length||!cursor)R.joined=true;
       }
-      if(!got)return;
+      if(end!=='ok')return;
       const at=Date.now();
-      if(!joined&&oldest!=null)live.first=Math.max(live.first||0,oldest);
+      live.first=VTCore.tradeSince(live.first,R,live.at,now,KEEP_MS);
+      if(!R.joined)live.gapAt=at;
       for(const t of fresh.sort((a,b)=>a.at-b.at)){
-        live.trades.push(t);mineAdd(t,mint);
+        live.trades.push(t);live.keys.add(tradeKey(t));mineAdd(t,mint);
         const RL=rugLive.get(mint);if(RL?.status==='ok'){const ev=rugFeed(RL,t);if(ev)devAlert(RL,ev);}
         gmOnTrade(t,mint);
         if(t.sol>0&&t.usd>0){solUsd=t.usd/t.sol;solAt=at;}
       }
       live.at=at;live.first=live.first||at;latMark(mint,'feed');
-      if(at-live.prunedAt>10000){live.prunedAt=at;live.trades=live.trades.filter(t=>at-t.at<=360000).slice(-3000);live.keys=new Set(live.trades.map(tradeKey).filter(Boolean));}
+      if(at-live.prunedAt>10000){live.prunedAt=at;live.trades=live.trades.filter(t=>at-t.at<=KEEP_MS).slice(-3000);live.keys=new Set(live.trades.map(tradeKey).filter(Boolean));}
       soon();
     }catch(_){}
-    finally{tpBusy=false;}
+    finally{tpBusy=false;tpFail=end==='ok'||end==='moved'?0:tpFail+1;}
   }
   if(COIN){
     GM_addValueChangeListener(PREFIX+'latest',()=>receiveLatest());
@@ -5476,7 +5550,7 @@ function start() {
       }
       if(!changed)return;
       live.at=now;live.first=live.first||now;latMark(pageMint,'feed');
-      if(now-live.prunedAt>10000){live.prunedAt=now;live.trades=live.trades.filter(t=>now-t.at<=360000).slice(-3000);live.keys=new Set(live.trades.map(tradeKey).filter(Boolean));}
+      if(now-live.prunedAt>10000){live.prunedAt=now;live.trades=live.trades.filter(t=>now-t.at<=KEEP_MS).slice(-3000);live.keys=new Set(live.trades.map(tradeKey).filter(Boolean));}
       soon();
     });
     addEventListener('pagehide',()=>{try{recordBots(true);}catch(_){}const r=receiver();if(r?.id===TAB)set('receiver',{...r,leaving:Date.now()});});
@@ -5490,6 +5564,7 @@ function start() {
         if(next!==lastMint){if(get('autoTab',true)&&VTMon){if(next&&root.dataset.tab==='scanner')showTab('live');else if(!next&&root.dataset.tab==='live'){showTab('scanner');monView?.render(true);}}
           lastMint=next;current=next;snapshot=null;flow=null;gtPools={};fetchError='';flowError='';lastResponse=0;lastFlow=0;if(live.mint!==next)switchLive(next);}
         if(Date.now()-lastBeat>=5000){lastBeat=Date.now();isReceiver=await ownReceiver();}
+        onCall=!isReceiver&&!!current&&VTCore.callDuty(SITE,wantSite(),current,callFor(current),Date.now());
         status=(isReceiver?'Receiving calls':SITE!==wantSite()?'Display only: calls open on '+SITE_NAME[wantSite()]:'Display only: another tab receives calls')+' · '+(liveFresh()?(PUMP?'GMGN trades every '+TP_MS/1000+'s':'live from GMGN'):'fallback data');
         if(isReceiver)receiveLatest();
         if(isReceiver&&get('marketOn',true)){
@@ -5505,6 +5580,37 @@ function start() {
   }
   if(DISCORD){
     let initial=true,lastChannel='',timer=null,scanning=false,again=false,others=new Set(),firstSeen=new Map();
+    // Opening calls from this tab (VTCore.callPlan). A call handed to a coin tab is looked at again a few seconds later:
+    // a tab closed moments ago, or one the browser froze, still counts as alive for a while, and a call that no tab
+    // signed for is opened from here. That tab then takes the role, so the next call goes straight to it.
+    const pend=new Map(), ownSite=call=>VTCore.coinSite(call.mint,wantSite())===wantSite();
+    // Two Discord tabs on the channel see a message at the same moment, and one tab's copy of the shared storage can be
+    // a few milliseconds behind the other's, so "is it saved already?" does not tell them apart. The browser's own lock
+    // does: the first tab to take this call's lock announces and opens it and keeps the lock for 10 s; the other tab
+    // finds it taken and stays quiet. (Later than that, the saved call itself stops a second tab.)
+    const claimCall=id=>!hasLocks?Promise.resolve(true):new Promise(done=>{
+      try{navigator.locks.request(PREFIX+'call.'+id,{ifAvailable:true},lock=>{done(!!lock);return lock?new Promise(r=>setTimeout(r,10000)):null;}).catch(()=>done(true));}catch(_){done(true);}
+    });
+    const planFor=(call,alive=wantAlive())=>VTCore.callPlan({alive,own:ownSite(call),auto:get('autoload',true),sinceSpawn:Date.now()-get('spawnAt',0),misses:get('spawnMiss',0)});
+    function openCall(call,sign){
+      const own=ownSite(call);
+      if(own){set('spawnAt',Date.now());set('spawnMiss',get('spawnMiss',0)+1);}
+      // A coin opened on the other site, or because no tab answered, is signed for here: no coin tab will do it.
+      if(!own||sign){const rc=get('receipts',{});rc[call.id]=Date.now();set('receipts',Object.fromEntries(Object.entries(rc).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,1000)));}
+      try{GM_openInTab(coinLink(call.mint),{active:true,insert:true});}catch(_){}
+    }
+    function confirmCalls(){
+      const now=Date.now();
+      for(const [id,p] of [...pend]){
+        if(now-p.at<VTCore.SPAWN.confirmMs)continue;
+        if(get('receipts',{})[id]||get('latest',null)?.id!==id||now-p.call.messageAt>120000){pend.delete(id);continue;}
+        const plan=planFor(p.call,false);
+        if(plan==='opening')continue;   // a tab opened from here is still loading: look again at the next check
+        pend.delete(id);if(plan!=='open')continue;
+        set('receiver',null);openCall(p.call,true);
+        GM_notification({title:'VolTrak · '+p.call.name,text:'No coin tab took this call: opened on '+SITE_NAME[VTCore.coinSite(p.call.mint,wantSite())]+'.',timeout:6000});
+      }
+    }
     const headerOf=li=>{for(let n=li,i=0;n&&i<500;n=n.previousElementSibling,i++){const u=n.querySelector?.('[id^="message-username-"]');if(u)return {u,li:n};}return null;};
     const fromVolTrak=li=>{
       const h=headerOf(li);if(!h)return null;
@@ -5541,6 +5647,7 @@ function start() {
           const aid=authorIdOf(li), trust=VTCore.senderTrust(aid,trustedId(),senderMode()), unverified=trust!=='ok';
           const call={...parsed,id,messageAt,receivedAt:now,historical,...(unverified?{unverified:true,sender:trust,authorId:aid}:{})};
           if(!await addCall(call))continue;existing.add(id);added=true;
+          if(!historical&&!await claimCall(id))continue;   // another Discord tab has this call
           if(!historical&&unverified){
             const why={mismatch:'sent by a different account than usual',['no-id']:'its account could not be read',unknown:'the VolTrak account is not learned yet'}[call.sender]||'sender not verified';
             GM_notification({title:'Unverified VolTrak sender · '+call.name,text:'Named VolTrak but '+why+'. Saved in Calls; not opened, pinged or checked. If VolTrak changed its bot, use Settings → Re-learn VolTrak sender.',timeout:15000});
@@ -5549,11 +5656,15 @@ function start() {
               const sent=get('published',{});if(now-(sent[call.mint]||0)<60000)return;
               sent[call.mint]=now;set('published',Object.fromEntries(Object.entries(sent).filter(([,t])=>now-t<600000)));set('latest',call);
               GM_setClipboard(call.mint,'text');announce(call);
-              // No coin tab on the wanted site: open one for this call. It becomes the receiving tab, so later calls reuse it.
-              // One tab per 20 s at most: a second call that lands while the first tab is still loading goes to that same tab.
-              const site=VTCore.coinSite(call.mint,wantSite()), alive=wantAlive(), spawn=!alive&&get('autoload',true)&&now-get('spawnAt',0)>20000;
-              if(spawn){set('spawnAt',now);try{GM_openInTab(coinLink(call.mint),{active:true,insert:true});}catch(_){}}
-              GM_notification({title:'VolTrak · '+call.name,text:alive?(site===wantSite()?'Sent to your '+SITE_NAME[site]+' tab.':'Opening on '+SITE_NAME[site]+': '+SITE_NAME[wantSite()]+' has no page for this coin.'):spawn?'Opened on '+SITE_NAME[site]+'.':get('autoload',true)?'A coin tab is still opening: it picks this call up.':'Auto-open is off. Open the call from the Calls tab.',timeout:6000});
+              // A coin tab on the wanted site takes the call; with none, this tab opens the coin (VTCore.callPlan).
+              const site=VTCore.coinSite(call.mint,wantSite()), plan=planFor(call);
+              if(plan==='open')openCall(call,false);
+              else if(plan==='receiver'||plan==='opening'){pend.set(call.id,{call,at:now});setTimeout(confirmCalls,VTCore.SPAWN.confirmMs+200);}
+              GM_notification({title:'VolTrak · '+call.name,timeout:6000,text:{
+                receiver:site===wantSite()?'Sent to your '+SITE_NAME[site]+' tab.':'Opening on '+SITE_NAME[site]+': '+SITE_NAME[wantSite()]+' has no page for this coin.',
+                open:'Opened on '+SITE_NAME[site]+'.',opening:'A coin tab is still opening: it picks this call up.',
+                paused:'Not opened: the last '+VTCore.SPAWN.maxMiss+' coin tabs never started the script. The VolTrak panel on Discord says what to do.',
+                off:'Auto-open is off. Open the call from the Calls tab.'}[plan]});
               tgCall(call);
             });
           }
@@ -5564,7 +5675,7 @@ function start() {
     }
     const request=()=>{if(scanning){again=true;return;}scan();clearTimeout(timer);timer=setTimeout(()=>{if(scanning)again=true;else scan();},120);};
     const mo=new MutationObserver(mutations=>{if(mutations.every(m=>root.contains(m.target)||m.type==='characterData'&&!m.target.parentElement?.closest('li[id^="chat-messages-"]')))return;request();});
-    mo.observe(document.body,{childList:true,subtree:true,characterData:true});setTimeout(scan,2000);every(5000,()=>{scan();render();});
+    mo.observe(document.body,{childList:true,subtree:true,characterData:true});setTimeout(scan,2000);every(5000,()=>{scan();confirmCalls();render();});
   }
   render();
 }
