@@ -8,9 +8,9 @@ They show that the script's own logic works. They say nothing about how the real
 Needs [Playwright](https://playwright.dev) (`require('playwright')` must resolve). Not part of `npm test`.
 
 ```
-npm run test:browser          # flow + edge + ui + review + verdicts + chain side by side, about 2 minutes
+npm run test:browser          # flow + edge + ui + review + verdicts + chain + history side by side, about 2 minutes
 node test/browser/flow.cjs voltrak-steroids.user.js             # one suite
-ONLY=P node test/browser/review.cjs voltrak-steroids.user.js    # one case (letters in edge.cjs and review.cjs, names in verdicts.cjs and chain.cjs)
+ONLY=P node test/browser/review.cjs voltrak-steroids.user.js    # one case (letters in edge.cjs and review.cjs, names in verdicts.cjs, chain.cjs and history.cjs)
 ```
 
 | File | What it checks |
@@ -22,6 +22,7 @@ ONLY=P node test/browser/review.cjs voltrak-steroids.user.js    # one case (lett
 | `review.cjs` | 5.2.2: a Bonk call followed by a pump.fun call, a receiver tab that was closed or froze, tabs that never start the script, panel hidden from the start, Auto-open off, "Use this tab for calls" with two GMGN tabs, a Bonk tab sent to the background, a page that rebuilds itself, two Discord tabs seeing the same call. |
 | `verdicts.cjs` | 5.3: one made-up coin per verdict (one team holding it, the team selling, no sell route, high and low crash odds, too quiet, no data, costly exit, up 5x, up 60x, dev sells a little, another launchpad, you are in, bar switched off). Checks the bar, the facts, the tiles, the collapsed bar, the corner button and the saved record; plus the Telegram messages and the desktop notification for a one-team alert and a normal one. `ONLY=<name>` runs one case. |
 | `chain.cjs` | 5.3: who counts as the dev side. A made-up blockchain and a clock the test moves (ten minutes pass at once). A launchpad's curve or pool and the burn address are not the dev, burned tokens are not a sale, coins that name a program as their creator, side wallets found late, sales before the page was open, buy-backs, GMGN figures that lag behind a sale, no way to sell, one spoken verdict once the checks are in, what Telegram and the saved call say. `ONLY=<name>` runs one scene, `ONLY=1/4` a quarter of them. |
+| `history.cjs` | 5.3.1: "Test my calls" and "Load channel history" on a made-up Discord channel that loads old messages while you scroll up and drops the newest ones from the page. More alerts than the script saves, alerts without a name line, a call that comes in meanwhile, stopping and going on, the report's numbers, what is (and is not) in the saved file, a tab in the background, the wrong channel. `ONLY=<name>` runs one scene. |
 | `single/coin.cjs` | One GMGN coin page: the tools box (bot rules, mint, sell check, slippage, exit coach, daily limits). |
 | `single/mon.cjs` | The coin monitor on a GMGN list page and the Photon dock: signals, alerts, paper trades, hidden tab, card clicks. |
 

@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VolTrak Steroids 5.3.0
+// @name         VolTrak Steroids 5.3.1
 // @namespace    voltrak-alert
-// @version      5.3.0
+// @version      5.3.1
 // @description  VolTrak calls from Discord open on pump.fun (or GMGN) with a live panel: GMGN holder data and trades (read-only), rug checks (dev, dev team, rat/insider tags, mint traps, top 10, launch block, funder), crash odds, team-selling alerts, a verdict bar (rules 5.3: tested on 4,288 pump.fun coins; it flags coins held by one team and the odds of a crash, it does not pick winners) on top of the 4.3 baseline grade, Telegram pings, market-wide pump.fun activity, call backtest, and a coin monitor for GMGN and Photon lists. Hide it to a corner with Alt+V. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
 // @match        https://discord.com/*
 // @match        https://gmgn.ai/*
@@ -293,6 +293,12 @@ const VTCore = (() => {
     const shallowDip = m5Change != null && m5Change >= 15 && m1Change != null && m1Change > -6 && share > 30;
     const state = risks.length ? 'CAUTION' : share === null ? 'UNKNOWN' : side === 'SELL SIDE' && momentum < 0 && !shallowDip ? 'FADE / REVIEW EXIT' : (side === 'BUY SIDE' || (share >= 57 && (m5Change ?? 0) >= 15)) && momentum > 0 ? 'WATCH BUY SETUP' : 'WAIT';
     return {state,side,share,basis,window:pick?.[3]||null,reasons,risks,flags,missing,momentum,m1Change,m5Change,momentumWindow:momentum==null?null:momentum===m1Change?'1m':'5m'};
+  }
+  // Adds alerts to the saved list and keeps the newest `cap` by alert time, newest first: loading old alerts never pushes out newer ones.
+  function mergeCalls(all, list, cap) {
+    const have = new Set(all.map(c => c.id)), fresh = list.filter(c => !have.has(c.id) && have.add(c.id));
+    const next = [...fresh, ...all].sort((a, b) => b.messageAt - a.messageAt).slice(0, cap), kept = new Set(next);
+    return {list: next, added: fresh.filter(c => kept.has(c)).length};
   }
   // ---- Backtest: score past calls from 1m candles ----
   function candles(list) {
@@ -1847,14 +1853,14 @@ const VTCore = (() => {
   return {BOT_PARAMS,BOT_FILTERS,botSafety,botDecide,botFeatures,BOT_EXITS,BOT_RUG,exitNew,exitClock,exitStep,exitLevels,mintRisk,pumpReserves,slipPlan,tapeSigma,tapeCrowd,organicShare,
     themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monAlertReasons,dayIndex,dayStats,discipline,
     AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,RISK,teamShare,teamHint,crashSigns,crashOdds,TESTED,testedLine,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,SPAWN,callPlan,DUTY_MS,callDuty,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
-    candles,mergeCandles,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeKey,tradePage,tradeSince,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
+    candles,mergeCandles,mergeCalls,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeKey,tradePage,tradeSince,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
     RUG,SYSTEM_PROGRAM,BURN_ADDRESS,NOT_HOLDERS,onCurve,soldFromPeak,devSoldNet,heldAt,heldNow,SKIP_TITLE,TIP_ACCOUNTS,txMint,rugState,rugHolding,rugTx,tradeTokens,rugTrade,rugPrune,rugCatch,rugVerify,HOLDER_GAP_MAX,holderTrust,devNowVerified,creatorCheck,creatorUsable,senderTrust,rugRanked,rugTop,rugLaunch,rugSnap,rugScan,funderOf,rugGrade,rugGradeAt,rugLine,FEATURES,gmgnParse,roleOfTags,insiderGroup,EXIT,exitStats,scoreCoin,b58decode,b58encode,pumpCreator,devFlow,WSOL_MINT};
 })();
 /* CORE END */
 // The script's own name and version, read from Tampermonkey's header when it runs there. One source, so the panel can
 // never show a different version from the one installed. The fallback is for tests and plain pages: keep it equal to @version.
 const VTS_NAME = 'VolTrak Steroids';
-const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.3.0';
+const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.3.1';
 // The small corner button that stands in for a hidden panel: 34 px, dimmed until the pointer is on it, ringed in the
 // verdict colour. It is styled through its style object only (no style sheet), so no page rule can block it.
 function vtsLauncher(onOpen) {
@@ -3292,6 +3298,7 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
 </section>
 <section data-pane="calls" hidden>
   <p class="recv" data-vts="discord" hidden><span data-vts="receiver"></span></p>
+  <div data-vts="test-row" hidden><div class="buttons two"><button class="primary" data-vts="test-calls">Test my calls</button></div><p class="note" data-vts="test-note"></p></div>
   <div class="sect"><span class="lbl">Late checks</span><span class="lbl">+10 / +30 min</span></div>
   <div data-vts="late"></div>
   <div class="legend"><span><b class="gp buy">ABOVE</b> at or above the call price</span><span><b class="gp wait">BELOW</b> down 0–30%</span><span><b class="gp fade">DOWN</b> down 30%+</span><span><b class="gp dead">NO TRADES</b> none for 5 min</span></div>
@@ -3570,7 +3577,7 @@ function start() {
     return e;
   }
   const $=key=>{let e=els.get(key);if(!e||!e.isConnected){e=root.querySelector('[data-vts="'+key+'"]');if(e)els.set(key,lean(e));}return e;};
-  $('discord').hidden=!DISCORD; $('gmgn').hidden=!COIN; $('claim').hidden=!COIN; $('history-row').hidden=!DISCORD; $('census-copy').parentElement.hidden=!GMGN;
+  $('discord').hidden=!DISCORD; $('gmgn').hidden=!COIN; $('claim').hidden=!COIN; $('history-row').hidden=$('test-row').hidden=!DISCORD; $('census-copy').parentElement.hidden=!GMGN;
   root.dataset.site=SITE;
   const tabKey='tab.'+(PUMP?'pump':COIN?'gmgn':'discord');
   root.querySelector('[data-tab="live"]').hidden=!COIN;
@@ -3902,10 +3909,11 @@ function start() {
     $('mini-since').textContent=c?sinceText(now-c.messageAt):'—';
     const mb=$('mini-bar');mb.classList.toggle('empty',share==null);if(share!=null)mb.style.setProperty('--p',share.toFixed(0)+'%');
   }
-  async function addCall(call){
-    const key=call.manual?'manual':'calls', cap=call.manual?100:2000;
-    return locked('write.'+key,()=>{const all=get(key,[]);if(all.some(c=>c.id===call.id))return false;set(key,[call,...all].slice(0,cap));callsCache=null;return true;});
+  async function addCalls(list){
+    const key=list[0].manual?'manual':'calls', cap=key==='manual'?100:2000;
+    return locked('write.'+key,()=>{const r=VTCore.mergeCalls(get(key,[]),list,cap);if(r.added){set(key,r.list);callsCache=null;}return r.added;});
   }
+  async function addCall(call){return await addCalls([call])>0;}
   function say(text){if(!DISCORD||!get('sound',true))return;try{const u=new SpeechSynthesisUtterance(text);u.rate=1.05;speechSynthesis.speak(u);}catch(_){}}
   const announce=call=>say('VolTrak. '+call.name+'. Check Steroids.');
   function http(url){return new Promise(resolve=>GM_xmlhttpRequest({method:'GET',url,headers:{Accept:'application/json'},timeout:8000,onload:r=>{let data=null;if(r.status===200)try{data=JSON.parse(r.responseText);}catch(_){}resolve({status:r.status,data});},onerror:()=>resolve({status:0,data:null}),ontimeout:()=>resolve({status:0,data:null})}));}
@@ -4007,45 +4015,84 @@ function start() {
     const young=all.filter(c=>!done[c.id]&&Date.now()-c.messageAt<=(BT_H+5)*60000).length, left=all.length-ok-none-young;
     const oldest=all.reduce((m,c)=>Math.min(m,c.messageAt),Infinity), when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
     $('bt-run').textContent=btRunning?'Stop':'Score calls';$('hb-run').textContent=hbRunning?'Stop reading trades':'Add trades to past calls: bots + speed (Helius)';$('bt-history').textContent=histRunning?'Stop loading':'Load channel history';
+    $('test-calls').textContent=!testRunning?'Test my calls':histStop||btStop?'Stopping…':histRunning?'Skip the rest, get the prices':'Stop and show the result';
+    $('test-note').textContent=testRunning?(histRunning?'Step 1 of 2 · '+(histNote||'Reading the old alerts')+'. Keep this tab in front.':'Step 2 of 2 · '+(btNote||'Getting prices')+'. You can use other tabs now; leave this one open.')
+      :testNote||'One click: reads the channel’s old alerts, gets the prices for the newest '+TEST_N+' calls (about '+Math.round(TEST_N*2.3*3/60)+' min), then shows the result and saves it as a file.';
     $('rc-run').textContent=rcRunning?'Stop adding rug checks':'Add rug checks to past calls (Helius)';
-    $('history-row').hidden=!DISCORD;
+    $('history-row').hidden=$('test-row').hidden=!DISCORD;
     const parts=[['ok',ok,'scored'],['none',none,'no price data'],['left',left,'waiting'],['young',young,'too recent']].filter(x=>x[1]>0);
     if(parts.length){
       const bar=document.createElement('div'),keys=document.createElement('div');bar.className='bar';keys.className='keys';
       for(const [k,n,t] of parts){const i=document.createElement('i');i.className=k;i.style.setProperty('--n',String(n));bar.append(i);const sp=document.createElement('span'),b=document.createElement('b');sp.className='k '+k;b.textContent=n;sp.append(b,' '+t);keys.append(sp);}
       $('bt-progress').replaceChildren(bar,keys);
     }else $('bt-progress').replaceChildren();
-    $('bt-help').textContent=DISCORD?'1) Load channel history: scrolls the VolTrak channel back for you and saves every alert. 2) Score calls: fetches 2h of 1m prices per call from GeckoTerminal (about 7–10s per call; slows down automatically if GeckoTerminal rate-limits; you can stop and resume). 3) Open report.'
+    $('bt-help').textContent=DISCORD?'“Test my calls” (top of this tab) does all of this for you. By hand: 1) Load channel history: scrolls the VolTrak channel back for you and saves every alert. 2) Score calls: fetches 2h of 1m prices per call from GeckoTerminal (about 7–10s per call; slows down automatically if GeckoTerminal rate-limits; you can stop and resume). 3) Open report.'
       :'Open the VolTrak channel in Discord and press "Load channel history" there first. Then score calls (about 7–10s per call; stop and resume any time).';
     const up=btRunning?0:upgradeable().length;
     $('bt-status').textContent=[histNote,btNote,hbNote,rcNote].filter(Boolean).join(' · ')+(histNote||btNote||hbNote||rcNote?' · ':'')+all.length+' saved calls'+(all.length?' (oldest '+when(oldest)+')':'')+'. Calls under '+(BT_H+5)+' min old wait until their 2h window is complete.'
       +(up?' '+up+' older scored call'+(up===1?'':'s')+' will be refetched once on the next "Score calls" to add '+BT_PRE+' min of pre-alert prices (run-up split).':'');
   }
-  let histRunning=false, histStop=false, histNote='';
+  let histRunning=false, histStop=false, histNote='', histDone=false, readPage=async()=>{};
+  const passed=new Map();   // every old alert this tab has read, with its full text; also the ones beyond the newest 2,000 that are saved
+  const messageList=()=>{const li=document.querySelector('li[id^="chat-messages-"]');for(let n=li?.parentElement;n&&n!==document.body;n=n.parentElement){const o=getComputedStyle(n).overflowY;if((o==='auto'||o==='scroll')&&n.scrollHeight>n.clientHeight)return n;}return null;};
+  // While a channel is scrolled far up Discord adds no new messages to it, so new calls would be missed: go back to the newest message.
+  async function backToNewest(id){
+    for(let i=0;i<25;i++){
+      const jump=document.querySelector('[class*="jumpToPresentBar"] button'), sc=messageList();
+      if(jump)jump.click();else{if(sc)sc.scrollTop=sc.scrollHeight;if(!id||document.getElementById(id))return true;}
+      await sleep(800);
+    }
+    return false;
+  }
   async function loadHistory(){
-    if(histRunning){histStop=true;histNote='Stopping…';renderBt();return;}
-    if(location.pathname.split('/')[3]!==activeChannel()){histNote='Open the VolTrak channel first';renderBt();return;}
-    const scroller=()=>{const li=document.querySelector('li[id^="chat-messages-"]');for(let n=li?.parentElement;n&&n!==document.body;n=n.parentElement){const o=getComputedStyle(n).overflowY;if((o==='auto'||o==='scroll')&&n.scrollHeight>n.clientHeight)return n;}return null;};
-    histRunning=true;histStop=false;
-    const before=get('calls',[]).length;
+    if(histRunning){histStop=true;histNote='Stopping…';renderBt();return false;}
+    const away=()=>location.pathname.split('/')[3]!==activeChannel();
+    if(away()){histNote='Open the VolTrak channel first';renderBt();return false;}
+    histRunning=true;histStop=false;histDone=false;
+    const newest=[...document.querySelectorAll('li[id^="chat-messages-"]')].pop()?.id;
+    const found=()=>{const ids=new Set();let from=Infinity;for(const c of [...passed.values(),...calls()])if(!c.manual){ids.add(c.id);from=Math.min(from,c.messageAt);}
+      return ids.size.toLocaleString('en-US')+' alerts'+(ids.size?', back to '+new Date(from).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'');};
     try{
-      let still=0, lastTop='';
+      let still=0, lastTop='', lost=false;
       while(!histStop&&still<10){
-        const sc=scroller();if(!sc){histNote='Could not find the message list';break;}
-        sc.scrollTop=0;await sleep(1500);
+        if(away()){histNote='Stopped: you left the VolTrak channel. Open it and press again';return false;}
+        if(document.hidden){histNote='Paused at '+found()+'. Discord only loads old messages while you look at this tab';renderBt();await sleep(1000);continue;}
+        const sc=messageList();if(!sc){lost=true;break;}
+        if(!sc.scrollTop)sc.scrollTop=60;   // already at the top: move, or Discord does not notice
+        sc.scrollTop=0;await sleep(1500);await readPage();
         const top=document.querySelector('li[id^="chat-messages-"]')?.id||'';
         still=top===lastTop?still+1:0;lastTop=top;
-        histNote='Loading history: '+(get('calls',[]).length-before)+' older calls saved so far';renderBt();
+        histNote='Loading: '+found();renderBt();
       }
-      if(!histNote.startsWith('Could not'))histNote=(histStop?'Stopped':'Reached the start of the channel')+': '+(get('calls',[]).length-before)+' older calls saved';
+      histDone=!lost&&!histStop;
+      histNote=lost?'Could not find the message list':(histStop?'Stopped at ':'Reached the start of the channel: ')+found();renderBt();
+      if(!lost&&!await backToNewest(newest))histNote+='. Scroll this channel down to the newest message, or new calls are missed';
+      return !lost;
     }finally{histRunning=false;histStop=false;renderBt();}
   }
-  async function runBacktest(){
+  // One click for the whole test: old alerts, prices for the newest calls, then the result and a file with everything.
+  const TEST_N=300;
+  let testRunning=false, testNote='';
+  async function testCalls(){
+    if(testRunning){if(histRunning)histStop=true;else btStop=true;renderBt();return;}
+    if(histRunning||btRunning){testNote='Loading or scoring is already running: stop it first, or let it finish.';renderBt();return;}
+    testRunning=true;testNote='';histNote='';btNote='';renderBt();
+    try{
+      if(!histDone&&!await loadHistory()){testNote=histNote+'.';return;}
+      await runBacktest(TEST_N);
+      // What a person can really get: in a minute after the alert, careful fills, all costs.
+      $('bt-delay').value='1';$('bt-fill').value='cautious';$('bt-exit').value='0';$('bt-cost').value='7';
+      const file=exportData();openReport();
+      testNote='Done. Saved as '+file+' in your downloads (not there? press “Export data” below). Press again to add '+TEST_N+' older calls.';
+      GM_notification({title:'VolTrak · your calls are tested',text:'The result is open in your Discord tab.',timeout:15000});
+    }finally{testRunning=false;renderBt();}
+  }
+  async function runBacktest(limit){
     if(btRunning){btStop=true;btNote='Stopping…';renderBt();return;}
     btRunning=true;btStop=false;
     try{
       const done=get('bt.done',{}), now=Date.now(), byAge=(a,b)=>b.messageAt-a.messageAt;
-      const fresh=btCandidates().filter(c=>!done[c.id]&&now-c.messageAt>(BT_H+5)*60000).sort(byAge), old=upgradeable().sort(byAge), todo=[...fresh,...old];
+      const fresh=btCandidates().filter(c=>!done[c.id]&&now-c.messageAt>(BT_H+5)*60000).sort(byAge).slice(0,limit||Infinity), old=limit?[]:upgradeable().sort(byAge), todo=[...fresh,...old];
       if(!todo.length){btNote='Nothing new to score';return;}
       for(let i=0;i<todo.length&&!btStop;i++){
         const upgrade=i>=fresh.length;
@@ -5463,7 +5510,7 @@ function start() {
   }
   $('claim').onclick=async()=>{await ownReceiver(true);{const e=$('open-on');if(e)e.value=wantSite();}isReceiver=true;notice('This tab receives calls · new calls open on '+SITE_NAME[SITE]);render();await poll(true);pollFlow(true);};
   $('refresh').onclick=()=>{poll(true);pollFlow(true);};
-  $('bt-run').onclick=()=>runBacktest();$('bt-history').onclick=()=>loadHistory();$('bt-report').onclick=()=>openReport();$('copy').onclick=()=>{if(current)GM_setClipboard(current,'text');};
+  $('bt-run').onclick=()=>runBacktest();$('bt-history').onclick=()=>loadHistory();$('test-calls').onclick=()=>testCalls();$('bt-report').onclick=()=>openReport();$('copy').onclick=()=>{if(current)GM_setClipboard(current,'text');};
   $('initials').onclick=()=>{
     const raw=['cost','proceeds','bag','fee','fixed'].map(k=>$(k).value.trim());
     if(raw.some(x=>x==='')){$('initials-result').textContent='Fill every amount first.';return;}
@@ -5477,12 +5524,17 @@ function start() {
     if(!c){notice('Paste a contract or the complete alert text');render();return;}
     await addCall({...c,id:'manual-'+crypto.randomUUID(),messageAt:Date.now(),receivedAt:Date.now(),historical:true,manual:true});notice('Added for review; paste time is not original alert time');$('paste').value='';render();
   };
-  $('export').onclick=()=>{
-    const all=calls(), mints=get('recordedMints',[]), payload={version:VERSION,exportedAt:new Date().toISOString(),calls:all,
-      coverage:{feed:'DEX Screener rolling snapshots summed over indexed pools; gmgn1m/gmgn5m from GMGN\'s page feed and trades1m from GeckoTerminal, open token only',tradeByTrade:false,upstreamTimestamps:false,marketWide:false,retention:'2000 calls; 100 observed mints; at most 2h/720 observations per mint (10s cadence); only while receiver runs'},
+  // Everything needed to test the calls elsewhere: the alerts, prices, what the script said live and its chain checks. No keys, no wallet, no trades of yours.
+  function exportData(){
+    const all=[...new Map([...calls(),...passed.values()].map(c=>[c.id,c])).values()].sort((a,b)=>b.messageAt-a.messageAt).map(({authorId,...c})=>c), done=get('bt.done',{}), mints=get('recordedMints',[]);
+    const kept=(key,list)=>Object.fromEntries(list.map(c=>[c.id,get(key+c.id,null)]).filter(x=>x[1])), scored=all.filter(c=>done[c.id]==='ok');
+    const payload={version:VERSION,rules:VTCore.RULES_NAME,exportedAt:new Date().toISOString(),calls:all,scored:done,prices:kept('bt.c.',scored),pricesAt:kept('bt.f.',scored),live:kept('gm.',all),chain:kept('rug.',all),
+      coverage:{prices:'1-minute candles from 15 min before to 2 h after the alert, GeckoTerminal: [time s, open, high, low, close, volume]',feed:'DEX Screener rolling snapshots summed over indexed pools; gmgn1m/gmgn5m from GMGN\'s page feed and trades1m from GeckoTerminal, open token only',tradeByTrade:false,upstreamTimestamps:false,marketWide:false,retention:'2000 calls (more right after loading the channel history); 100 observed mints; at most 2h/720 observations per mint (10s cadence); only while receiver runs'},
       samples:Object.fromEntries(mints.map(m=>[m,get('samples.'+m,[])]))};
-    const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='voltrak-steroids-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  };
+    const name='voltrak-calls-'+new Date().toISOString().slice(0,10)+'.json', url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);return name;
+  }
+  $('export').onclick=()=>exportData();
   GM_addValueChangeListener(PREFIX+'calls',()=>{callsCache=null;render();});
   GM_addValueChangeListener(PREFIX+'myWallet',(k,o,v,remote)=>{if(!remote)return;myWallet=String(v||'').trim();$('my-wallet').value=myWallet;live.mine=myWallet&&live.mint?get('mine.'+live.mint,[]):[];render();});
   GM_addValueChangeListener(PREFIX+'manual',()=>{callsCache=null;render();});
@@ -5649,21 +5701,23 @@ function start() {
         if(!lis.length)return;
         if(!trustedId()&&!senderMode()){const n=new Map();let none=0;for(const li of lis){if(fromVolTrak(li)!==true||!VTCore.parseAlert(alertText(li)))continue;const a=authorIdOf(li);if(a)n.set(a,(n.get(a)||0)+1);else none++;}
           const best=[...n].sort((a,b)=>b[1]-a[1])[0];if(best&&best[1]>=3){set('authorId',best[0]);authorNote();}else if(!n.size&&none>=3){set('authorMode','name-only');authorNote();}}
+        const old=[];   // read the whole page first: Discord drops messages from the page while more are loading
         for(const li of lis){
-          const id=li.id.match(/-(\d+)$/)?.[1];if(!id||existing.has(id)||others.has(id))continue;
+          const id=li.id.match(/-(\d+)$/)?.[1];if(!id||existing.has(id)||others.has(id)||passed.has(id))continue;
           const who=fromVolTrak(li);if(who===false){const k='o'+id,t=firstSeen.get(k)||Date.now();if(li.querySelector('[id^="message-username-"]')||Date.now()-t>2000){others.add(id);firstSeen.delete(k);}else firstSeen.set(k,t);}if(!who)continue;
-          const parsed=VTCore.parseAlert(alertText(li));if(!parsed)continue;
+          const text=alertText(li), parsed=VTCore.parseAlert(text);if(!parsed)continue;
           const messageAt=originalTime(li), now=Date.now();if(!Number.isFinite(messageAt))continue;
           const historical=initial||now-messageAt>30000||messageAt>now+5000;
           if(!historical&&parsed.callMc==null&&parsed.holders==null){const t0=firstSeen.get(id)||now;if(!firstSeen.has(id)){for(const [k,t] of firstSeen)if(now-t>60000)firstSeen.delete(k);firstSeen.set(id,t0);setTimeout(request,160);}if(now-t0<150)continue;}
           const aid=authorIdOf(li), trust=VTCore.senderTrust(aid,trustedId(),senderMode()), unverified=trust!=='ok';
           const call={...parsed,id,messageAt,receivedAt:now,historical,...(unverified?{unverified:true,sender:trust,authorId:aid}:{})};
+          if(historical){old.push({...call,text});continue;}
           if(!await addCall(call))continue;existing.add(id);added=true;
-          if(!historical&&!await claimCall(id))continue;   // another Discord tab has this call
-          if(!historical&&unverified){
+          if(!await claimCall(id))continue;   // another Discord tab has this call
+          if(unverified){
             const why={mismatch:'sent by a different account than usual',['no-id']:'its account could not be read',unknown:'the VolTrak account is not learned yet'}[call.sender]||'sender not verified';
             GM_notification({title:'Unverified VolTrak sender · '+call.name,text:'Named VolTrak but '+why+'. Saved in Calls; not opened, pinged or checked. If VolTrak changed its bot, use Settings → Re-learn VolTrak sender.',timeout:15000});
-          }else if(!historical){
+          }else{
             await locked('publish',()=>{
               const sent=get('published',{});if(now-(sent[call.mint]||0)<60000)return;
               sent[call.mint]=now;set('published',Object.fromEntries(Object.entries(sent).filter(([,t])=>now-t<600000)));set('latest',call);
@@ -5681,10 +5735,12 @@ function start() {
             });
           }
         }
+        if(old.length){if(await addCalls(old.map(({text,...c})=>c)))added=true;for(const c of old)passed.set(c.id,c);}
         initial=false;
         const st='Watching VolTrak · '+calls().length+' calls saved';if(added||st!==status){status=st;render();}
       }finally{scanning=false;if(again){again=false;request();}}
     }
+    readPage=async()=>{while(scanning)await sleep(30);await scan();while(scanning)await sleep(30);};
     const request=()=>{if(scanning){again=true;return;}scan();clearTimeout(timer);timer=setTimeout(()=>{if(scanning)again=true;else scan();},120);};
     const mo=new MutationObserver(mutations=>{if(mutations.every(m=>root.contains(m.target)||m.type==='characterData'&&!m.target.parentElement?.closest('li[id^="chat-messages-"]')))return;request();});
     mo.observe(document.body,{childList:true,subtree:true,characterData:true});setTimeout(scan,2000);every(5000,()=>{scan();confirmCalls();render();});

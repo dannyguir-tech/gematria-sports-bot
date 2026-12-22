@@ -42,7 +42,14 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 `voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (83 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the test behind them: §19.
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (95 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the test behind them: §19.
+
+### 5.3.1
+
+- **"Test my calls"**: one button on top of the Calls tab (on Discord, with the VolTrak channel open). It reads the channel's old alerts, gets 1-minute prices for the newest 300 calls (about 35 minutes), then opens the report and saves one file, `voltrak-calls-<date>.json`. Buys 1 minute after the alert, careful fills, 7% costs. Stop it any time to see the result so far; press again for the next 300.
+- **"Load channel history" on a long channel.** On the simulated channel it froze the Discord tab as soon as there were more alerts than the script saves (2,000). It now saves a page of alerts in one go and always keeps the newest 2,000. It also waits while the tab is in the background and goes back to the newest message at the end, because Discord shows no new calls while you are scrolled up.
+- **"Export data"** now also holds the prices, what the script said about each call when it came in, the chain checks and the full text of the old alerts. It holds no keys, no wallet and none of your trades.
+- No rule changed (scoring rules 5.3.0).
 
 ### 5.3.0
 
@@ -93,7 +100,7 @@ Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (83
 **Limits.** About 3.5 days of pump.fun trades and one public call record, not VolTrak's own calls. GMGN's tags, smart money, mint traps and the sell route could not be tested. All numbers, methods and gaps: `docs/voltrak-roadmap.md` §19; the rules themselves: §3; the scripts to repeat the test: `research/coin-replay`.
 
 **Under the hood**
-- 115 tests in total (`npm test`): 93 userscript, 16 engine, 6 bot. Browser runs on simulated pages (`npm run test:browser`): call flow (30 checks), edge cases (31), panel and corner button (28), the review cases (62), one coin per verdict (188), who counts as the team on a made-up blockchain (46). Of those 46, 20 fail on 5.3.0 as it was before the review.
+- 117 tests in total (`npm test`): 95 userscript, 16 engine, 6 bot. Browser runs on simulated pages (`npm run test:browser`): call flow (30 checks), edge cases (31), panel and corner button (28), the review cases (62), one coin per verdict (188), who counts as the team on a made-up blockchain (46), testing past calls on a made-up channel (33). Of those 46, 20 fail on 5.3.0 as it was before the review.
 
 ### 5.2.2
 

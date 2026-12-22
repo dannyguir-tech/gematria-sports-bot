@@ -226,5 +226,7 @@ test('two Discord tabs on the channel: the call\'s own browser lock decides whic
   assert.equal(await tab(false, {})('111'), true, 'a browser without Web Locks behaves as before');
   assert.equal(await tab(true, {locks: {request: () => { throw new Error('refused'); }}})('111'), true, 'a refused lock never loses a call');
   assert.equal(await tab(true, {locks: {request: () => Promise.reject(new Error('refused'))}})('111'), true);
-  assert.ok(src.includes("if(!historical&&!await claimCall(id))continue;"), 'asked before anything is announced, pinged or opened');
+  // in the loop over new messages: old alerts leave first, then the lock, and only after it anything a person notices
+  const loop = src.slice(src.indexOf('if(historical){old.push('), src.indexOf('if(old.length){')), lock = loop.indexOf('if(!await claimCall(id))continue;');
+  for (const w of ['GM_notification(', 'GM_setClipboard(', 'announce(call)', 'openCall(', 'tgCall(']) assert.ok(lock > 0 && loop.indexOf(w) > lock, 'asked before anything is announced, pinged or opened: ' + w);
 });

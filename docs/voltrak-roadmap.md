@@ -5,7 +5,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 5.3.0** (scoring rules 5.3.0; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+- **Userscript 5.3.1** (scoring rules 5.3.0; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
   - Discord → coin page handoff (pump.fun by default, GMGN on request and for Bonk / Stonk.fun coins), live panel,
     chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab, Photon dock), backtest report with a
     table per rule, CSV export.
@@ -28,6 +28,8 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   - 5.3.0 = the verdict rules rebuilt on a test with real trades (§3, §19). The old rules warned against almost every coin,
     including all 141 that later went 10x. Red is now kept for one team holding half the supply, a trap or a broken exit;
     crash odds are a number; everything that changed nothing in the test is shown as information only. `RULES_VER` = 5.3.
+  - 5.3.1 = "Test my calls": one button that reads the channel's old alerts, prices the newest 300, shows the report and
+    saves everything in one file. Loading a channel with more than 2,000 alerts no longer freezes the tab. No rule changed.
   - The same test on the **paper bot's rules** (they beat random coins and still lose 6.3% per trade, §19.7) and on the
     **Scan tab's alert** (−6.5%, §19.8).
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
@@ -38,7 +40,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   engine's exit code (shared `makePosition`), Telegram alerts + daily report, JSONL events / daily / collected coins,
   state save + restore, `/health` and `/status`. Dockerfile and systemd unit. No wallet. 6 tests with a fake websocket.
   Hosting: Devin sets it up on an always-on server (Devin itself is not a host); the owner types the keys.
-- **Tests:** `npm test` (115: 93 userscript, 16 engine, 6 bot). Browser checks (`npm run test:browser`, 385 checks) were run on simulated pages only: the real
+- **Tests:** `npm test` (117: 95 userscript, 16 engine, 6 bot). Browser checks (`npm run test:browser`, 418 checks) were run on simulated pages only: the real
   data sites are blocked from the build environment. Never run against real pump.fun or GMGN: pump.fun's page rules
   and in-page navigation, GMGN answering requests made from a pump.fun page, GMGN's fee field names and units.
 
@@ -815,13 +817,15 @@ slippage (5–15% round trip on small trades), so paper trading comes first.
 - Stage-1 filter thresholds, or "use the defaults".
 - Meaning of "paid fees".
 - Check how real GMGN and Photon label Bonk and Stonk.fun coins (send the Photon / GMGN data report if they don't show up).
-- 5.3.0 on the real sites (nothing could be run against them from the build machine):
+- 5.3.1 on the real sites (nothing could be run against them from the build machine):
   - does the panel fill with GMGN data on a pump.fun page, or does it say "GMGN refused this page's request (403)"?
   - does a second call move the same pump.fun tab without a full reload?
   - does the panel's Fees number match the fee total GMGN shows for the same coin (field names and units are guesses)?
   - does a pump.fun tab opened by a call start the script at all? If three in a row do not, Discord stops opening tabs
     and its panel says how to switch back to GMGN.
-- Score your own past VolTrak calls (Calls tab → Load channel history → Score calls). The 5.3 rules come from pump.fun
+- Test your own past VolTrak calls (Discord, VolTrak channel open: Calls tab → "Test my calls") and share the file it saves.
+  Trades of every pump.fun coin are at hand for Aug 10 – Oct 8 and Oct 15, 2026 (§19); calls outside those days need the
+  prices in the file. The 5.3 rules come from pump.fun
   trades in general, not from VolTrak's picks; the report shows whether they hold there. Tables to look at: "Verdict at
   the call", "Crash odds", "Dev side", "Market cap per holder".
 - pump.fun callouts tool: are callouts made in the phone app only or also on the website, and what is the cooldown?
