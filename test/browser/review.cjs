@@ -3,6 +3,7 @@ const H = require('./harness.cjs'); const {discordMsg, mint, sleep} = H;
 const ok = [], bad = []; const check = (name, cond, extra = '') => { (cond ? ok : bad).push(name); console.log((cond ? '  ok   ' : '  FAIL ') + name + (extra ? ' → ' + extra : '')); };
 const txt = (p, key) => p.evaluate(k => document.querySelector('#vts-root [data-vts="' + k + '"]')?.textContent || null, key);
 const SCRIPT = process.argv[2], CH = 'https://discord.com/channels/123/1531866550968254514';
+const ONLY = process.env.ONLY, want = k => !ONLY || ONLY === k;   // ONLY=H runs one case; run.cjs starts them side by side
 const M0 = mint('MxntZero'), M1 = mint('MxntFxrst'), M2 = mint('MxntSecond'), M3 = mint('MxntThxrd'), B1 = mint('BxnkCxxn', 'bonk');
 const discordTab = async h => { const d = await h.open(CH);
   await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000001', M0, 'Old Coin', 'OLD', Date.now() - 3600000)); await sleep(3200); return d; };
@@ -10,7 +11,7 @@ const say = (d, id, m, name, sym) => d.evaluate(html => document.getElementById(
 const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes = h => h.log.filter(x => x.kind === 'note').map(x => x.text);
 (async () => {
   // H. no coin tab; a Bonk call, then a pump.fun call 3 s later: both open (5.2.1 lost the second one)
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
+  if (want('H')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
     await say(d, '1000000000000000002', B1, 'Bonk Coin', 'BNK'); await sleep(3000);
     await say(d, '1000000000000000003', M1, 'First Coin', 'FRST'); await sleep(7000);
     console.log('H. Bonk call, then a pump.fun call 3 s later, no coin tab open');
@@ -22,7 +23,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('the pump.fun tab is the receiver', h.shared['vts3.receiver']?.site === 'pump', JSON.stringify(h.shared['vts3.receiver']));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // I. the receiving tab is gone but still counts as alive: the call is opened from Discord after a few seconds
-  for (const how of ['closed', 'frozen']) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
+  for (const how of ['closed', 'frozen'].filter(x => want('I') || want('I-' + x))) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
     await say(d, '1000000000000000002', M1, 'First Coin', 'FRST'); await sleep(6000);
     const pump = h.context.pages().find(p => /pump\.fun/.test(p.url())), old = h.shared['vts3.receiver']?.id;
     await pump.close(); await sleep(300);
@@ -44,7 +45,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('[' + how + '] the next call goes straight to that tab', now.length === 1 && now[0].url() === 'https://pump.fun/coin/' + M3 && opens(h).length === 2, now.map(p => p.url()).join(', '));
     check('[' + how + '] no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // J. three opened tabs in a row never started the script: opening stops and says why; a tab that does start clears it
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.spawnMiss': 3, 'vts3.spawnAt': Date.now() - 60000}}); const d = await discordTab(h);
+  if (want('J')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.spawnMiss': 3, 'vts3.spawnAt': Date.now() - 60000}}); const d = await discordTab(h);
     console.log('J. the last 3 opened tabs never started the script');
     check('Discord line says opening is paused and how to fix it', /never started this script/.test(await txt(d, 'receiver') || '') && /Open coins on/.test(await txt(d, 'receiver') || ''), await txt(d, 'receiver'));
     await say(d, '1000000000000000002', M1, 'First Coin', 'FRST'); await sleep(3000);
@@ -58,7 +59,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('the next call opens in that tab', p.url() === 'https://pump.fun/coin/' + M2 && opens(h).length === 0, p.url());
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // K. panel hidden to the corner from the start: bot stats are still counted, so the corner button and the record use them
-  { const h = await H.make(SCRIPT, {store: {'vts3.tucked.pump': true}});
+  if (want('K')) { const h = await H.make(SCRIPT, {store: {'vts3.tucked.pump': true}});
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(11000);
     const s = await p.evaluate(() => ({hidden: document.getElementById('vts-root').hidden, pct: document.querySelector('#vts-root [data-vts="bots-pct"]').textContent, lvl: document.querySelector('#vts-root [data-vts="bots-level"]').textContent,
       launch: document.getElementById('vts-launch')?.title || '', buyers: document.querySelector('#vts-root [data-vts="vol-bots"]').title}));
@@ -67,7 +68,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('bot stats are counted while hidden', s.pct !== '—' && s.lvl !== 'No data' && /wallets bought \$15\+/.test(s.buyers), 'bots ' + s.pct + ' · ' + s.lvl);
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // L. Auto-open: the switch is on the Discord panel too, and while it is off no text claims a call was sent
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
+  if (want('L')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d = await discordTab(h);
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(6500);
     console.log('L. Auto-open switched off on Discord, a pump.fun tab is open');
     check('Discord shows the Auto-open switch, not the "Use this tab" button', await d.evaluate(() => { const a = document.querySelector('#vts-root [data-vts="autoload"]'), c = document.querySelector('#vts-root [data-vts="claim"]'); return !!a && a.offsetParent !== null && c.hidden; }));
@@ -79,7 +80,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('notification says Auto-open is off (5.2.1 said "Sent to your pump.fun tab")', notes(h).some(t => /Second Coin \| Auto-open is off/.test(t)) && !notes(h).some(t => /Sent to your/.test(t)), notes(h).join(' || '));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // M. "Use this tab for calls" on one of two GMGN tabs while a pump.fun tab holds the role: the pressed tab keeps it
-  { const h = await H.make(SCRIPT);
+  if (want('M')) { const h = await H.make(SCRIPT);
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(6500);
     const g1 = await h.open('https://gmgn.ai/sol/token/' + M2), g2 = await h.open('https://gmgn.ai/sol/token/' + M3); await sleep(6500);
     const id1 = await g1.evaluate(() => sessionStorage.getItem('vts3.tab'));
@@ -95,14 +96,14 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('pump.fun’s page gets no verdict object; GMGN’s page still does', await p.evaluate(() => typeof window.__VTS48_CURRENT__) === 'undefined' && await g1.evaluate(() => typeof window.__VTS48_CURRENT__) === 'object');
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // O. the open tab of the panel is remembered per site: pump.fun does not overwrite GMGN's
-  { const h = await H.make(SCRIPT, {store: {'vts3.tab.gmgn': 'scanner'}});
+  if (want('O')) { const h = await H.make(SCRIPT, {store: {'vts3.tab.gmgn': 'scanner'}});
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(3000);
     console.log('O. panel tab memory');
     check('pump.fun keeps its own, GMGN’s is untouched', h.shared['vts3.tab.gmgn'] === 'scanner' && h.shared['vts3.tab.pump'] === 'live', JSON.stringify({gmgn: h.shared['vts3.tab.gmgn'], pump: h.shared['vts3.tab.pump']}));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // P. calls open on pump.fun; a Bonk call opens in a GMGN tab, and the owner goes back to another tab at once.
   //    No tab holds the receiver role on GMGN, so that tab keeps the call's records itself for 3 minutes, in front or not.
-  { const HIDE = `<script>if(location.hostname==='gmgn.ai')setTimeout(()=>{window.__gmLog('hide',String(GM_getValue('vts3.gmIds',[]).length));
+  if (want('P')) { const HIDE = `<script>if(location.hostname==='gmgn.ai')setTimeout(()=>{window.__gmLog('hide',String(GM_getValue('vts3.gmIds',[]).length));
       Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});
       document.dispatchEvent(new Event('visibilitychange'));},700);</script>`;
     const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}, head: HIDE}); const d = await discordTab(h), ID = '1000000000000000002';
@@ -130,7 +131,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('after 3 minutes the background tab stops asking', h.seen.gmgnFetch === f3, f3 + ' → ' + h.seen.gmgnFetch + ' requests');
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // Q. the page rebuilds its <head> and <body> after loading (single-page apps can): the panel comes back with all of its styles
-  { const h = await H.make(SCRIPT); const p = await h.open('https://pump.fun/coin/' + M1); await sleep(4000);
+  if (want('Q')) { const h = await H.make(SCRIPT); const p = await h.open('https://pump.fun/coin/' + M1); await sleep(4000);
     const look = () => p.evaluate(() => { const r = document.getElementById('vts-root'), t = r?.querySelector('.tools'), l = document.getElementById('vts-launch');
       return {there: !!r && r.isConnected, fixed: !!r && getComputedStyle(r).position === 'fixed', tools: t ? getComputedStyle(t).borderTopLeftRadius : null, launch: !!l && l.isConnected && getComputedStyle(l).display !== 'none'}; });
     const wipe = () => p.evaluate(() => { document.head.replaceChildren(); document.body.replaceChildren(); });
@@ -144,7 +145,7 @@ const opens = h => h.log.filter(x => x.kind === 'open').map(x => x.text), notes 
     check('hidden to the corner, rebuilt again: the corner button is back', tucked.there && tucked.launch, JSON.stringify(tucked));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // R. two Discord tabs are open on the VolTrak channel and both see the same call: it is saved, announced and opened once
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d1 = await discordTab(h), d2 = await discordTab(h), ID = '1000000000000000002';
+  if (want('R')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}}); const d1 = await discordTab(h), d2 = await discordTab(h), ID = '1000000000000000002';
     const html = discordMsg(ID, M1, 'First Coin', 'FRST', Date.now());
     await Promise.all([d1, d2].map(d => d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), html))); await sleep(14000);
     console.log('R. two Discord tabs see the same call');

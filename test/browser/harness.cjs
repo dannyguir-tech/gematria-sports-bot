@@ -4,8 +4,10 @@ exports.make = async (scriptPath, opt = {}) => {
   const SRC = fs.readFileSync(scriptPath, 'utf8'), STUBS = fs.readFileSync(__dirname + '/stubs-mt.js', 'utf8'), REPLIES = fs.readFileSync(__dirname + '/replies.js', 'utf8');
   const version = (SRC.match(/@version\s+(\S+)/) || [])[1], name = (SRC.match(/@name\s+(.+)/) || [])[1].trim();
   const shared = {...(opt.store || {})}, log = [], errs = [], seen = {pumpApi: 0, gmgnFetch: 0, gmgnFetchPaths: []};
-  require('./replies.js'); const R = globalThis.__replies, world = globalThis.__world;
-  Object.assign(world, {gmgn: 'ok', tradeMode: 'steady', t0: Date.now(), seq: 0});   // each scenario starts clean
+  require('./replies.js'); const R = globalThis.__replies;
+  // each scenario starts clean. opt.coin, opt.world: this browser's own coin and scenario (see replies.js), for pump.fun tabs; gmgn.ai tabs are
+  // answered from Node and share one world. opt.clock: pages start at this time and it only moves when the test says so (page.clock)
+  Object.assign(globalThis.__world, {gmgn: 'ok', tradeMode: 'steady', t0: opt.clock || Date.now(), seq: 0}); const world = opt.coin || opt.world ? {...globalThis.__world, coin: opt.coin, ...opt.world} : globalThis.__world;
   const browser = await chromium.launch(), context = await browser.newContext({viewport: {width: opt.width || 1300, height: opt.height || 900}, deviceScaleFactor: opt.dsf || 1});
   const body = {
     'discord.com': () => '<ol id="msgs"></ol>',
@@ -39,7 +41,7 @@ exports.make = async (scriptPath, opt = {}) => {
     if (/pump\.fun$/.test(u.hostname)) { if (/^\/(api|vas|defi)\//.test(u.pathname)) seen.pumpApi++; return route.fulfill({status: 404, contentType: 'application/json', body: '{}'}); }
     return route.abort();
   });
-  const open = async url => { const p = await context.newPage(); wire(p); await p.goto(url); return p; };
+  const open = async url => { const p = await context.newPage(); wire(p); if (opt.clock) await p.clock.install({time: opt.clock}); await p.goto(url); return p; };
   const setWorld = async patch => { Object.assign(world, patch); for (const p of context.pages()) await p.evaluate(patch => Object.assign(window.__world, patch), patch).catch(() => {}); };
   return {browser, context, shared, log, errs, seen, open, setWorld, world, version, name};
 };

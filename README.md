@@ -42,7 +42,58 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 `voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (83 tests). Score rules and the points of every check: `docs/voltrak-roadmap.md` §3.
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (83 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the test behind them: §19.
+
+### 5.3.0
+
+**Why:** the script said "do not chase", "dump now" or "stay away" on almost every coin, including the ones that went 50x. So the old rules were checked against real coins: 4,288 pump.fun coins from three periods in September and October 2026, replayed trade by trade through the script's own code, plus 16,465 public calls with their later peak.
+
+**What the check found**
+- **The old warnings meant nothing.** 141 of those coins went 10x or more after the call. 5.2.2 had said DUMP NOW on 69 of them, WAIT on 46, STAY AWAY on 26 and green on none. Coins with a green light did no better than the rest.
+- **"Do not chase" was wrong.** A coin doubled again about 4 times in 10 at every level: at the call, after 2x, after 10x, after 50x.
+- **One sign does matter: one team holding half of the supply or more.** About 1 call in 5. 97% of them crashed, the average trade lost 50%.
+- **Crashes can be estimated.** When the panel says 34%, 36% of such coins crashed; when it says 84%, 85% did.
+- **Nothing picks winners in advance.** With the one-team coins taken out, every group still loses 7 to 10% per trade after costs. So there is no green light any more.
+
+**What the bar says now**
+- 🔴 **Red**: one team controls the coin, a trap (it cannot be sold, or tokens can be frozen or minted), or selling costs almost half.
+- 🟡 **Yellow**: crash odds of 75% or more, hardly any trading, not enough data yet, or a costly exit. If you are in the coin you see the same reason first, then your exit plan.
+- 🔵 **Blue**: none of these, with the crash odds. Not a buy signal, and the bar says so.
+- Of the 141 coins that went 10x or more, 94 are blue at the call, 40 yellow and 7 red.
+- Under the verdict: what happened to coins like it in the check, or your own results once you have scored calls.
+- How far the coin already ran is a plain fact ("Now 9.3× the call price. About 4 in 10 coins doubled again from here"), never a warning.
+
+**Also changed**
+- The four tiles are now Dev side, Crash odds, Round trip and Data. The full list is sorted into trap signs, crash signs, your cost, and "other numbers · no effect in the test".
+- "The team is selling" (notification, Telegram, red flash) goes off only while one team controls the coin. A dev selling a small bag changed nothing in the check, so it is a fact line now.
+- The small collapsed bar and the hidden corner button turn red with the verdict and say why.
+- A likely one-team coin is flagged with the call itself, before any data has loaded: very few holders for the market cap ($1,500 or more per holder above $100K). It is in the Telegram message and the desktop notification.
+- "Copy for AI" tells the other AI the same findings.
+- New report tables: verdict, crash odds, dev side and market cap per holder at the call. Records of older rules stay in their own table; the 5.3 record starts at zero.
+- Four new CSV columns: `x49_verdict_type`, `x49_dev_side`, `x49_crash_odds`, `x49_mc_per_holder`.
+- The Bot row says what the paper bot would do in plain grey. It used to show a green "BUY" or a red "NO".
+- The Scan tab's "🔥 STRONG" is now "🔥 MOVING", and the alert text says it is not a buy signal. Which coins set it off has not changed.
+- Four labels that were cut off now show in full, for example the crash odds in the header while another tab is open.
+- The paper bot's rules, the monitor score and the 4.3 baseline grade are unchanged.
+
+**Two more things checked on the same trade data (24,256 coins)**
+- **The paper bot's rules**: 677 buys, −6.3% per trade on average, 36% won. Better than random coins (−14%), still losing. Hosting the bot with these rules is not recommended.
+- **The Scan tab's alert**: 10,179 alerts, −6.5% per trade on average, 34% won.
+
+**Who counts as the team (fixed after an independent review, before release)**
+- A launchpad's curve, a pool, a token lock and the burn address are programs, not a side wallet of the dev. With a Helius key they could turn a clean Bonk coin red ("one team holds 70%").
+- About 1 coin in 10 names a program, not a person, as its creator. The dev is then the wallet that launched it (this needs a Helius key; without one only GMGN's dev-team total counts).
+- "Sold" now means sold and not bought back in the last 10 minutes, and includes sales from before you opened the page. Burning tokens is not selling.
+- When GMGN's figure lags behind a sale, the same tokens no longer count as both held and sold. That could raise a false "the team is selling".
+- Side wallets that sold later no longer count as still holding when the coin's history is too long to read.
+- One failed Jupiter quote no longer turns a red "cannot be sold" back to blue.
+- The voice speaks once, when the checks are in, and once more if the bar turns red. Telegram and the saved record wait up to 55 seconds for missing data, so they say what the bar says.
+- The alert's own figures are ignored on a coin older than 4 hours, and coins on other launchpads are saved as SKIP.
+
+**Limits.** About 3.5 days of pump.fun trades and one public call record, not VolTrak's own calls. GMGN's tags, smart money, mint traps and the sell route could not be tested. All numbers, methods and gaps: `docs/voltrak-roadmap.md` §19; the rules themselves: §3; the scripts to repeat the test: `research/coin-replay`.
+
+**Under the hood**
+- 115 tests in total (`npm test`): 93 userscript, 16 engine, 6 bot. Browser runs on simulated pages (`npm run test:browser`): call flow (30 checks), edge cases (31), panel and corner button (28), the review cases (62), one coin per verdict (188), who counts as the team on a made-up blockchain (46). Of those 46, 20 fail on 5.3.0 as it was before the review.
 
 ### 5.2.2
 

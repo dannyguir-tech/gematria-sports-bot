@@ -5,7 +5,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 5.2.2** (scoring rules 5.2.1; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+- **Userscript 5.3.0** (scoring rules 5.3.0; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
   - Discord → coin page handoff (pump.fun by default, GMGN on request and for Bonk / Stonk.fun coins), live panel,
     chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab, Photon dock), backtest report with a
     table per rule, CSV export.
@@ -25,6 +25,11 @@ The worker, database, harness, paper trading, optimization loop and live engine 
     `RULES_VER` stays 5.21. Main ones: the trade list on pump.fun no longer re-adds old trades; a call that no coin
     tab took is opened from Discord after 6 s; bot stats are counted while the panel is hidden; a Bonk / Stonk.fun
     call's GMGN tab keeps that call's records.
+  - 5.3.0 = the verdict rules rebuilt on a test with real trades (§3, §19). The old rules warned against almost every coin,
+    including all 141 that later went 10x. Red is now kept for one team holding half the supply, a trap or a broken exit;
+    crash odds are a number; everything that changed nothing in the test is shown as information only. `RULES_VER` = 5.3.
+  - The same test on the **paper bot's rules** (they beat random coins and still lose 6.3% per trade, §19.7) and on the
+    **Scan tab's alert** (−6.5%, §19.8).
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -33,7 +38,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   engine's exit code (shared `makePosition`), Telegram alerts + daily report, JSONL events / daily / collected coins,
   state save + restore, `/health` and `/status`. Dockerfile and systemd unit. No wallet. 6 tests with a fake websocket.
   Hosting: Devin sets it up on an always-on server (Devin itself is not a host); the owner types the keys.
-- **Tests:** `npm test` (105: 83 userscript, 16 engine, 6 bot). Browser checks (`npm run test:browser`, 151 checks) were run on simulated pages only: the real
+- **Tests:** `npm test` (115: 93 userscript, 16 engine, 6 bot). Browser checks (`npm run test:browser`, 385 checks) were run on simulated pages only: the real
   data sites are blocked from the build environment. Never run against real pump.fun or GMGN: pump.fun's page rules
   and in-page navigation, GMGN answering requests made from a pump.fun page, GMGN's fee field names and units.
 
@@ -44,7 +49,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 | Launchpads | Only **Pumpfun, Bonk, Stonk.fun**. Bonk = GMGN "bonkers", letsbonk / bonk.fun, or a mint ending in "bonk". Unknown or other launchpads are not listed in the monitor; the verdict bar says SKIP. |
 | Other pools | Coins not traceable to those three stay SKIP (user does not want them). |
 | Name / version | `@name` and `@version` both carry the version and **change on every edit**. |
-| Dump warnings | "DUMP NOW" always shows before SKIP. |
+| Team selling | "THE TEAM IS SELLING" always shows before SKIP, and only while one team controls the coin (it holds half the supply, or did before selling in the last 10 min and still has 5%+). Smaller dev and insider sales are a fact line: in the test they changed nothing. |
 | Launchpad skip | Saved separately (`x49.pad`); the saved verdict is the trading rules' one. |
 | Trading | The script never trades. Hotkeys (press GMGN's own buttons) are off by default and do not exist on pump.fun. |
 | Coin page | Calls open on **pump.fun** by default (setting "Open coins on"). pump.fun only for addresses ending in `pump`; Bonk and Stonk.fun coins open on GMGN. One receiver tab; only a tab on the wanted site takes the role by itself. |
@@ -53,91 +58,89 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 | Who opens a call | A live coin tab on the wanted site takes it (`VTCore.callPlan`). With none, Discord opens one. A call no tab signed for within 6 s is opened from Discord. After 3 opened tabs in a row that never start the script, Discord opens no more and says why; one more try every 30 min; any tab that starts clears it. With two Discord tabs on the channel, the first to take the call's own browser lock announces and opens it. |
 | Background tabs | A tab in the background works only if it receives the calls, or for the first 3 minutes of a call whose coin the wanted site has no page for (`VTCore.callDuty`: a Bonk / Stonk.fun coin on GMGN while calls open on pump.fun). Any other background tab reads nothing and saves no record. |
 | Panel hidden | Hiding the panel to the corner stops nothing: data, bot counts and records go on. The red "do not buy" box is hidden with it; the corner button turns red instead. |
-| Fees paid | A Demand signal only (−2 to +2). Fees never soften a Risk check, remove a hard stop or stand in for live buyers. |
-| Missing data | Never scores as good data: no waiver, no bonus point and no CLEAN grade from a reading that is absent. |
+| Fees paid | Shown, no effect on the verdict (5.3): no effect in the test. |
+| A coin that has already run | Never a reason to warn (5.3). The next double is as likely after 2x or 10x as at the call (§19.3). |
+| Blue | Means "no trap signs", never "buy": nothing tested picks winners in advance (§19.6). The bar always says so. |
+| New rules | A check may change the verdict only if a test with outcomes shows it matters in every period, or if it is certain (cannot be sold, selling costs half). |
+| Missing data | Never counts as good data. Without the dev side, stage, age or top 10 the verdict is "NOT ENOUGH DATA YET"; the other crash signs count as the average coin while they are missing. |
 | Rules version | `RULES_VER` changes with every rule change; records and tables never pool versions. |
 | VolTrak | Keep it running alongside the new pipeline as a free comparison source. |
 | Direction | Move from following VolTrak calls to scanning new pairs on chain directly. |
 | Live money | Only after paper trading is profitable over ~100+ decisions, and only with the user's approval per rules version. |
 
-## 3. How the grade resolves conflicts (5.2.1 rules)
+## 3. The verdict rules (5.3)
 
-Two layers. `scoreCoin` is the 4.3 baseline, frozen, saved next to every call as the comparison grade. `adjustScore` is
-the 5.x layer on top; its grade is the one shown. Pillars: Risk, Demand, Entry. They are **not** added together for the
-grade.
+Two layers. `scoreCoin` is the 4.3 baseline, frozen, saved next to every call as the comparison grade and shown when the
+setting "Verdict bar and 5.3 rules" is off. `adjustScore` builds the 5.3 checks on top of it and `verdict` turns them into
+the bar. The pillars of 5.2 (Risk, Demand, Entry, points added and subtracted) are gone: a test on real coins found that
+their verdicts meant nothing (§19.1). Limits are in one place, `VTCore.RISK`.
 
-1. **Hard stop → AVOID:**
-   - dev selling (chain-confirmed, last 10 min, needs Helius key and verified creator);
-   - insiders leaving together (3+ insider wallets in 60 s, or 3%+ of supply in 2 min), unless live buyers take it:
-     price up 10%+ over 5 min and not down 7%+ in the last minute, no dev / rat / bait wallet among the sellers, and
-     35+ net buyers or a 50%+ organic buy share over 20+ organic trades;
-   - mint trap (mint or freeze authority, transfer hook, permanent delegate, frozen by default, pausable, transfer tax);
-   - Jupiter quotes the buy and answers "no route" (HTTP 400) for the sell.
-2. **AVOID by threshold:** Risk ≤ −4, or the round-trip check at −3 (cost 45%+).
-3. **PARTIAL:** fewer than 5 checks with data.
-4. **RISKY:** Risk ≤ −1, Demand ≤ −2 or Entry ≤ −1 (weakest pillar decides; demand cannot cancel a risk).
-   One exception, the "liquid runner": a migrated coin with a live round-trip quote under 6% (no quote, no exception:
-   5.2.0 let unknown pass) and 40+ net buyers (or Demand ≥ 2 with 5m +15%) is not flagged for an Entry of exactly −1
-   when Risk ≥ 0 and Demand ≥ 2.
-5. **CLEAN:** otherwise, and only if insider bag, top 10 and dev all have data (else PARTIAL).
+The first line that applies wins:
 
-- **Risk** adds its negative checks. Positive Risk points count only when no Risk check is negative, so they move the
-  number shown and never a grade (5.2.0 change, kept: in 4.9.6 a +1 top 10 and a +1 bag cancelled a serial-rugger −2).
-- **Demand** and **Entry** are plain sums. The lines that matter for Demand: ≤ −2 (RISKY), ≥ 0 (green light and HOLD),
-  ≥ 1 (green light on an absorbed bundle), ≥ 2 (strong runner, liquid runner). Above +2 nothing changes.
-- A dev moving tokens to a plain wallet is not a hard stop: that wallet joins the insider bag.
-- Verdict bar order: dump → skip (launchpad) → stay away → position mode (if you are in) → strong runner → wait →
-  green light (CLEAN, or RISKY with an absorbed bundle at Risk −1, 58%+ buy share from live trades, no falling momentum).
-- **None of these thresholds has been tested against outcomes.** The backtest report has tables for the grade and the
-  verdict, per rules version.
+| Order | Bar | When |
+|---|---|---|
+| 1 | 🚨 THE TEAM IS SELLING | the dev side controls the coin (below) and sold in the last 10 min, or insiders are leaving together |
+| 2 | ⛔ SKIP | launchpad is not Pumpfun, Bonk or Stonk.fun, and you are not in the coin |
+| 3 | 🔴 STAY AWAY ("GET OUT" if you are in) — one team controls this coin | dev side + what it sold in the last 10 min and did not buy back ≥ 50% of supply, unless under 5% is left |
+| 3 | 🔴 STAY AWAY — looks controlled by one team | dev side unknown, MC ≥ $100K, coin at most 4 h old (or age unknown), MC per holder ≥ $1,500 |
+| 3 | 🔴 STAY AWAY — trap | mint trap (mint or freeze authority, transfer hook, permanent delegate, frozen by default, pausable, transfer tax); Jupiter quotes the buy and answers "no route" (HTTP 400) for the sell; round trip costs ≥ 45% |
+| 4 | YOU ARE IN — crash odds N% | you hold the coin (coach or your wallet) and nothing above applies; yellow with the reason first when 5–8 applies, else blue |
+| 5 | 🟡 HIGH CRASH RISK — N% | crash odds ≥ 75% |
+| 6 | 🟡 TOO QUIET | 5-min volume under $5K, or MC under $10K |
+| 7 | 🟡 NOT ENOUGH DATA YET | dev side, stage, age, top 10, 5-min volume or market cap unknown, or two sources disagree |
+| 8 | 🟡 EXPENSIVE TO EXIT | round trip ≥ 10%, or a migrated coin with under $12K in the pool and no quote |
+| 9 | 🔵 LOW CRASH ODDS — N% / NO TRAP SIGNS — crash odds N% | none of the above; "low" under 30% |
 
-### 3b. Every check: what it reads and its points (5.2.1)
+- **Dev side** = the dev wallet plus the wallets it sent tokens to (chain check), or GMGN's dev-team total if that is higher.
+  Only an address that can have a private key counts (a point on the ed25519 curve): a launchpad's curve, a pool, a lock and
+  the burn address are programs, not the team. About 1 coin in 10 names such a program account as its creator. The chain
+  check (Helius key) then takes the wallet that launched the coin; without it only GMGN's dev-team total is left.
+- **Sold in the last 10 min** = the most the dev side held in those 10 min, minus what it holds now. Buying back cancels a
+  sale, tokens sent to a pool or program count as sold, burned tokens do not. Trades from before the page was open count too.
+  GMGN's own figure can lag behind a sale; `heldNow` works out which trades each answer already includes, so the same
+  tokens are never counted as both held and sold.
+- **Blue is not a buy signal.** The bar says so, with what happened to coins like it in the test, or with your own scored
+  calls once there are some.
+- **Fact lines** under the verdict never change it: how far the coin has run (with "about 4 in 10 coins doubled again from
+  here"), dev or insider sales while the dev side is small, a dev side of 20–50%, GMGN rat / bait tags.
+- **Alarms** (notification, Telegram, red flash) for dev and insider sales go off only while one team controls the coin.
+- **The alert alone** (no data yet) already carries the per-holder hint: Telegram's first message and the desktop
+  notification show it at once.
+- The panel's grade letter follows the verdict: AVOID = red, RISKY = high crash odds, too quiet or a costly exit, PARTIAL =
+  data missing, CLEAN = blue.
+- **One voice line per coin**, once the checks are in (30 s at most), and one more if the bar turns red later. The saved
+  record and the Telegram update wait up to 55 s for missing data, so they say what the bar says.
+- A failed Jupiter quote changes nothing: "no way to sell" stays until a quote succeeds.
 
-"Was" = 4.9.6. "5.2.0" marks what the outside edit changed. Read from the code with a one-input-at-a-time sweep of
-all three versions.
+### 3b. Crash odds
 
-**Risk**
+The chance that the price falls 60%+ within one minute, some time in the next 4 hours. `crashOdds` adds the points below to
+−1.32 and turns the sum into a percentage (logistic). Stage, age and top 10 must be known; a missing one of the other
+three counts as the average coin.
 
-| Check | What it reads | Points | Changed |
-|---|---|---|---|
-| Insider bag | % of supply held by GMGN-tagged holders (dev, team, bundlers, snipers, insiders, rats), the launch block and the funder cluster, from the holder list. Never less than GMGN's own totals. Stealth wallets (staged funding, equal bags, same-second entry) are added. | <10% +1 · 15% −1 · 25% −2 · 40% −3 | 5.2.0: floor from GMGN totals; −2 at 15%+ while insiders sell; stealth counts from 4%. 5.2.1: without the holder list the bag is unknown (5.2.0 invented it). |
-| Absorbed bundle | Bag of 15–30% that is not selling, on a coin 5+ min old (or 1h volume ≥ 1.5× MC), 56%+ organic buy share over 20+ trades, first buyers 45%+ still in, top 10 ≤ 32%, no dev / rat / repeat-funder flag. | caps bag, top 10 and bundler checks at −1 | Was up to 46%. 5.2.0 narrowed it, then let fees re-open it. 5.2.1: fees removed; organic share, first buyers and top 10 must all have a reading (unknown first buyers used to pass). |
-| Dev holds | Largest of: creator wallet, GMGN's dev-team total, dev side wallets found on chain. | >5% −1 · 10% −2 · 0% and sold 30+ min ago +1 | 5.2.0: team and side wallets count; no +1 while they hold. The +1 also fires on "sold, migrated, coin 30+ min old" when the sale time is unknown (weak). |
-| Dev launches | Coins this dev created before (GMGN), and GMGN's rug ratio for the dev. | 10 launches −1 · 50 −2 · rug ratio 0.30 −1 · 0.45 −2 | 5.2.0 added the 0.30 step. What GMGN counts as a rug is not documented. |
-| Dev / funder seen | Same dev, or same funding wallet, on an earlier VolTrak call (your own history). | funder −1 · same dev −2 | Same. (5.2.0 let fees zero it; fixed.) |
-| Top 10 | % held by the 10 largest holders (chain when a Helius key is set, else GMGN). | <15% +1 · >25% −1 · >35% −2 | Same. (5.2.0 let fees zero it; fixed.) |
-| Bundlers / snipers / funder cluster | GMGN's bundler and sniper totals; top holders funded by one wallet. Scored only while the bag is unknown, else they are inside the bag. | bundlers 10% −1 · 20% −2 · snipers 20% −1 · cluster −1, or −2 at 5 wallets or 10% | 5.2.0: late "bundlers" leave the total once the coin is 5 min old, migrated or above $35K. 5.2.1: only wallets with GMGN's trading-app tag leave. |
-| Launch block | Wallets that bought in the creation block (chain, Helius). | more than 3 −1 | Same. |
-| Rat / bait tags | GMGN's rat-trader and entrapment holder shares. | rat 5% −1 · 10% −2 · 20% −3 · bait 1% −2 · 3% −3 | New in 5.2.0. Partly double counts: the same wallets are in the bag. |
+| Sign | Points | Average coin |
+|---|---|---|
+| Stage | graduated +1.62 · curve 60%+ +1.28 · 40–60% +0.69 · below 0 | (required) |
+| Coin age | under 3 min +1.17 · 3–8 min +0.67 · 8–20 min 0 · 20–45 min −0.67 · 45–90 min −0.91 · older −1.75 | (required) |
+| Top 10 hold | under 15% +1.50 · 15–18% +0.93 · more 0 | (required) |
+| First 70 buyers still hold | 70%+ +1.55 · 50–70% +0.98 · 30–50% +0.43 · less 0 | +0.39 |
+| Net buyers, 5 min | 100+ +0.50 · fewer 0 | +0.18 |
+| Volume in 1 h ÷ MC | 6× or more −0.97 · less 0 | −0.08 |
 
-**Demand**
+A spread-out top 10 and buyers who have not sold raise the odds. That sounds wrong and is what the data shows, in all three
+periods. The old rules gave both of them plus points. A likely reason, not tested: a wide, unsold holder list early on is
+often one team's bundled wallets, which leave together, while early buyers who already sold can no longer dump.
 
-| Check | What it reads | Points | Changed |
-|---|---|---|---|
-| Fresh wallets | GMGN: share of holders that are new wallets. | 40% −1 · 60% −2 | 5.2.0 added −2. |
-| Smart money | GMGN's smart-wallet count; from the holder list, how many still hold vs sold 80%+. | 3+ wallets +1 · 2+ holding, none dumping +2 · holding ahead by 2+ +1 · more dumping than holding −2 · equal 0 (−1 from 2 each) · one dumper alone −1 | 5.2.0: equal holding and dumping no longer +1. |
-| Holders | Change in holder count over about 5 min; early on, since the call or over as little as 25 s. | +10% +1 · −5% −1 · −15% −2 · a short burst worth 12%+ per 5 min +1 | 5.2.0 added −2 and the burst point (noisy: a few holders in 25 s). The label always says 5m. |
-| First buyers holding | GMGN: share of the first 70 buyers' tokens still held. | 50% +1 · <10% −1 | 5.2.0: no +1 when snipers or bundlers hold 20%+. |
-| Bots | Share of trades and of dollars from wallets caught by the bot rules (wash tags, MEV, bump bots, same-transaction wash, fast round trips), last 5 min. | 30% of trades −1 · 60% −2 · 40% of dollars −1 | Same. |
-| Organic buys | Dollar-weighted buy share of the trades left after removing bots, last 5 min. Tape traps on top. | 60% +1 (58% from 15 trades) · ≤44% −1 · ≤35% −2 (10+ trades) · split orders −1 · almost no sells −1 · same-size clone buys −2 | 5.2.0 made it two-sided. Dollar-weighted, so one large buy can carry it; the 60% point needs no minimum sample (baseline). |
-| Volume / MC | 1 h volume ÷ market cap. | 10×+ −1 unless bots are under 35% of trades · 1.5–10× +1 with a clean bot reading | The +1 is new in 5.2.0. 5.2.1: no bot reading, no +1. |
-| Net buyers | Non-bot wallets that bought $15+ in the last 5 min and still hold more than they sold. | 25 +1 · 80 +2 · 3 or fewer with 25+ trades −1 | New in 5.2.0. |
-| Fees paid | SOL paid in priority fees and tips over the coin's life (GMGN total, chain, or the trades seen), and DEX Screener paid / boosts. | 8 SOL (4 on a coin under $90K) +2 · 1.8 SOL or DEX paid +1 · thin for the size −1 · almost none for the size −2 | New in 5.2.0, where it also erased Risk penalties (fixed). "DEX paid" is the team's marketing spend, not demand. Field names and units unverified. |
+### 3c. What became of the old checks
 
-**Entry**
+Shown under "Other numbers · no effect in the test", no longer part of the verdict: insider bag, bundlers, snipers, funder
+cluster, launch block, dev launches and rug ratio, dev / funder seen before, rat / bait tags, app traders, fresh wallets,
+smart money, holder growth, organic share, bots, holders in profit, fees, tape patterns (same-size buys, almost no sells),
+move since the call. Not everything could be tested: GMGN's tags (rat, bait, smart, fresh, app) are not in the trade data,
+so they are information because nothing shows they work, not because a test cleared them. Mint traps and the sell route
+could not be tested either; they stay red because a coin that cannot be sold is a loss by definition.
 
-| Check | What it reads | Points | Changed |
-|---|---|---|---|
-| Round trip | Jupiter quote: buy then sell at your size; or your all-in cost minus a normal 2%. | 10% −1 · 22% −2 · 45% −3 (AVOID) · thin migrated pool −1 / −2 when there is no quote | Was 10 / 25 / 50. All-in cost and the thin-pool fallback are from 5.2.0. |
-| Holders in profit | Share of top-holder supply bought at half the price or less. | 50% −1 | 5.2.0: waived for a liquid runner. |
-| Since the call | Price move since the Discord alert. | +45% −1 · +85% −2 (−1 for a liquid runner) · −30% −1 · −50% −2 | The downside points are from 5.2.0. |
-
-**Demand got easier to pass.** 5.2.0 added three sources of plus points (fees up to +2, net buyers up to +2, volume
-+1): the best case went from +5 (4.9.6) to +10, while the RISKY line stayed at −2. Inside Demand plus points still
-cancel minus points: bots 60% of trades (−2) and fresh wallets 60% (−2) are wiped out by 80 net buyers (+2) and 8 SOL of
-fees (+2). 5.2.0's own bar for a "strong runner" is Demand ≥ 2, which 25 net buyers and 1.8 SOL of fees already reach.
-Not changed in 5.2.1: no threshold here has outcome data behind it, so the next change should come from the report's
-per-check tables after about 100 calls judged by 5.2.1, not from feel.
+The points of the old checks are in this file's history (commit `06446aa`, §3b).
 
 ## 4. Gaps found in the current data
 
@@ -812,12 +815,189 @@ slippage (5–15% round trip on small trades), so paper trading comes first.
 - Stage-1 filter thresholds, or "use the defaults".
 - Meaning of "paid fees".
 - Check how real GMGN and Photon label Bonk and Stonk.fun coins (send the Photon / GMGN data report if they don't show up).
-- 5.2.2 on the real sites (nothing could be run against them from the build machine):
+- 5.3.0 on the real sites (nothing could be run against them from the build machine):
   - does the panel fill with GMGN data on a pump.fun page, or does it say "GMGN refused this page's request (403)"?
   - does a second call move the same pump.fun tab without a full reload?
   - does the panel's Fees number match the fee total GMGN shows for the same coin (field names and units are guesses)?
   - does a pump.fun tab opened by a call start the script at all? If three in a row do not, Discord stops opening tabs
     and its panel says how to switch back to GMGN.
-- Score decisions left open by the 5.2.1 audit (§3b): Demand's bar now that fees, net buyers and volume add up to +5 more;
-  whether "DEX paid" should count as demand; whether rat / bait tags should count on top of the insider bag.
+- Score your own past VolTrak calls (Calls tab → Load channel history → Score calls). The 5.3 rules come from pump.fun
+  trades in general, not from VolTrak's picks; the report shows whether they hold there. Tables to look at: "Verdict at
+  the call", "Crash odds", "Dev side", "Market cap per holder".
 - pump.fun callouts tool: are callouts made in the phone app only or also on the website, and what is the cooldown?
+
+## 19. The test behind the 5.3 rules
+
+Question from the user: the script "says be careful or don't chase to even 50x", so no coin ever looks like a winner. Is
+the warning right? It was not. This section is the evidence, including what it does not show. The scripts are in
+`research/coin-replay/`, so the test can be repeated before the next rule change.
+
+**Data.** Every pump.fun trade on SOL-paired coins from three periods of 2026 (public datasets on Hugging Face,
+`Slinky21/Pumpfun_v2_dataset` and `pumpdatafun/pump-fun-trades-sample`):
+
+| Period (UTC) | Coins with 150+ trades | Trades | Calls |
+|---|---|---|---|
+| Sep 15, 15:16 – Sep 17, 03:16 | 7,909 | 15.0 M | 1,299 |
+| Oct 3, 15:27 – Oct 5, 03:26 | 10,031 | 21.1 M | 2,207 |
+| Oct 15, all day | 6,316 | 10.9 M | 782 |
+
+A **call** is the first moment a coin is at least 1 min old with 100+ holders, $10K+ market cap and $10K+ traded in 5 min,
+with 4 h of data after it. That stands in for a VolTrak alert, whose own history was not available. The script's own code
+(`VTCore`) was then run on the real trades at the call and at up to 41 later moments in the next 2 h: 131,701 verdicts in total.
+
+**Who is the dev in the data.** The creator named at launch. On 11% of the coins (2,764) that is a program account, a
+different one each time, and none of them ever trades; the wallet that paid for the launch trades the coin in 99.5% of
+them. There that wallet is taken, as the script does. 5.2.2 took the declared creator, so its verdicts were replayed that way. The change moved no verdict's average by more than a point: none of the 427
+calls on such coins was a one-team coin.
+
+**Result columns.** *Crashed*: the price fell to 40% or less of its high of the last 60 s within 4 h. *Doubled first*: it
+hit +100% before −50% within 4 h (a fair coin toss gives 33%). *10x*: it reached ten times the price of that moment later
+in the data. *Average trade*: 0.5 SOL, bought 10 s later, sold with the paper bot's "Runner" plan (−25% stop, half at +40%,
+25% trail, out after 4 h, or after 60 min if it never made +15%), all fees, slippage and price impact included. ± is two
+standard errors.
+
+### 19.1 What the old rules (5.2.2) said at the call
+
+| Verdict | Share | Crashed | Doubled first | 10x | Average trade | Of the 141 coins that went 10x |
+|---|---|---|---|---|---|---|
+| DUMP NOW | 44% | 69% | 31% | 3.6% | −10% | 69 |
+| STAY AWAY | 33% | 91% | 28% | 1.8% | −33% | 26 |
+| WAIT ("do not chase", "observe") | 22% | 51% | 30% | 4.9% | −7% | 46 |
+| Green light | 1% (37 coins) | 35% | 22% | 0% | −12% ±11 | 0 |
+
+Take the coins held by one team out and the verdicts are the same coin: STAY AWAY −9%, DUMP NOW −8%, WAIT −7%, green −12%.
+The 23 coins that went 50x+ were 14 DUMP NOW, 7 WAIT and 2 STAY AWAY. The user was right.
+
+### 19.2 What the new rules (5.3) say at the call
+
+| Verdict | Share | Crashed (half of them within) | Doubled first | 10x | Average trade | Of the 141 |
+|---|---|---|---|---|---|---|
+| 🔴 one team | 21% (886) | 97% (6 min) | 24% | 0.8% | **−50% ±2** | 7 |
+| 🟡 high crash risk | 31% (1,309) | 90% (5 min) | 36% | 2.8% | −9% ±3 | 37 |
+| 🟡 too quiet | 2% (67) | 25% (3 min) | 16% | 4.5% | −10% ±9 | 3 |
+| 🔵 no trap signs | 42% (1,801) | 55% (3 min) | 29% | 4.4% | −8% ±2 | 80 |
+| 🔵 low crash odds | 5% (225) | 20% (10 min) | 25% | 6.2% | −7% ±6 | 14 |
+
+Per period the one-team average is −59%, −49%, −49% (STAY AWAY) and −29%, −28%, −50% (THE TEAM IS SELLING). All other coins
+together: −8.2% ±1.7. The rule removes the worst fifth. **It does not turn the rest into winners: every group still loses
+after costs.**
+
+With the dev side unknown (GMGN refusing, no chain key) the per-holder hint alone still catches 762 one-team coins (−52%,
+98% crashed); 2,087 calls then read "not enough data".
+
+A coin that has gone quiet (first quiet moment of 3,423 coins) rarely crashes (11%) and rarely moves (14% doubled first,
+2.4% 10x, −11% average): it bleeds. That is why "too quiet" comes before the odds.
+
+### 19.3 "Do not chase"
+
+Trading coins not held by one team, first 5 min after the call, by how far they had moved since the call:
+
+| Move since the call | Coins | Doubled again later | Average trade |
+|---|---|---|---|
+| below −50% | 349 | 24% | −17% ±12 |
+| −50% to −25% | 865 | 37% | −5% ±4 |
+| −25% to 0 | 1,847 | 35% | −9% ±2 |
+| 0 to +40% | 2,303 | 37% | −9% ±2 |
+| +40% to +100% | 1,324 | 36% | −8% ±3 |
+| +100% to +200% | 587 | 36% | −7% ±4 |
+| +200% to +400% | 179 | 40% | −3% ±5 |
+| +400% to +900% | 35 | 49% | +5% ±10, too few to tell |
+
+Second source, 16,465 public calls with their later peak (`Smurfetc/solana-memecoin-calls`): of the coins that reached a
+level, this share doubled once more from there: at the call 36%, 1.5x 39%, 2x 40%, 3x 39%, 5x 41%, 10x 40% ±4, 20x 40% ±6,
+50x 40% ±11. How far a coin has already run says nothing about its next double, in either direction. How often a call gets
+there at all: 5x 10.6%, 10x 4.3%, 50x 0.52% (1 in 191), 100x 0.21%.
+
+### 19.4 One team
+
+| Dev side at the call | Calls | Crashed | Average trade |
+|---|---|---|---|
+| 0–1% | 2,538 | 66% | −8% ±2 |
+| 1–5% | 702 | 67% | −10% ±4 |
+| 5–10% | 106 | 58% | −4% ±9 |
+| 10–50% | 67 | 64% | −2% ±14, too few to tell |
+| 50–75% | 18 | 61% | −1% ±29, too few to tell |
+| 75%+ | 857 | 98% | **−52% ±2** |
+
+There is a cliff, not a slope: a dev with 8% is no worse than one with 1%. The limit is 50% because "more than half" is
+control; the data only proves it from 75% up.
+
+After a team with half or more has sold, what counts is what it still holds. Under 5% left: 8% crashed, −10% ±4 (93 coins, up
+to 2 h after the call), so the bar lets go of red there. 20–50% left: 74% crashed, −9% ±11, on 28 coins only.
+
+The market cap per holder finds the same coins without holder data. From $1,500 up (MC $100K+, coin under 4 h old): 762
+calls, 96% held by one team, 98% crashed, −52%; it catches 84% of the one-team coins.
+
+### 19.5 Crash odds
+
+Logistic fit on 41,372 moments of 3,384 coins whose dev side held under half, each period also predicted from the other
+two: AUC 0.81, 0.84, 0.81 (0.5 = guessing, 1 = perfect), and 0.78–0.82 when the three optional readings are missing.
+Said against happened at the call:
+
+| Said (average) | 10% | 22% | 34% | 50% | 69% | 84% | 95% |
+|---|---|---|---|---|---|---|---|
+| Crashed | 11% | 25% | 36% | 54% | 70% | 85% | 94% |
+
+The odds tell how violent the next hours are, not whether a trade makes money: high-odds coins also double more often (36%
+against 25%), and the averages come out the same.
+
+### 19.6 No clear winner in advance
+
+- Doubled before halving: 32% ±2 against 33% for a coin toss. Alive and above the entry price after 4 h: 4%.
+- About 26,000 pairs of conditions were tried on the features above. None that looked good in some periods held in the
+  ones it had not seen.
+- Every exit plan tried (Runner, Steady, quick targets, wide trails, plain holding) loses on average. One round trip costs
+  about 6%.
+- Without an edge, 15 trades a day at 3% of the bankroll end a median month at −59%, 5 a day at −28%. About two green days
+  in three would need an average of roughly +6% per trade after costs.
+- No effect on the result once one-team coins are out: launch bag, insiders selling while the dev side is small, net
+  buyers, holder growth, volume ÷ MC, organic share, bots, holders in profit, drop from the high, fees, largest buyer,
+  same-size buys, almost no sells, a cooling price, the dev's earlier crashed coins (−9% ±5 on 340 calls).
+
+### 19.7 The paper bot's rules on the same data
+
+The bot's own rules (`engine/src/rules.mjs`, the script's Bot row) were run on all 24,256 coins of the three periods: checked
+every 15 s from 2 to 120 min of age, one buy per coin at the first moment they say buy, Runner exits, 0.5 SOL.
+
+| Entry | Trades | Average trade | Won | Crashed within 4 h | Lost half or more | Doubled first |
+|---|---|---|---|---|---|---|
+| Bot rules | 677 | **−6.3% ±3** (Steady exits −5.0% ±3) | 36% | 25% | 4% | 27% |
+| Any active coin, first moment | 5,931 | −14.0% ±1 | 32% | 57% | 18% | 26% |
+| Any active coin, random moment | 5,931 | −30.1% ±1 | 18% | 49% | 24% | 10% |
+
+"Active" = the bot's size limits only (age, market cap, 40+ buyers, 5+ SOL in 5 min). Per period the bot averages −7%, −13%
+and −1%. A faster fill (2 s instead of 10 s) changes nothing (−6.9%). The filters do keep the worst coins out, but what is
+left still loses. At 15 trades a day and 3% per trade that is about 27% green days and a median month of about −60%.
+
+**Against the agreed bar** (beats random coins, 60–70%+ green days, rugs under 5%, 100+ trades): it beats random and stays
+under 5% heavy losses, and fails on green days by a wide margin. Hosting the paper bot for three weeks with these rules
+would most likely end in "stop". Recommendation: do not host it unless the rules change and pass this test first.
+
+Three caveats, all in the bot's favour or neutral: coins with under 150 trades in total are not in the data (they mostly
+died early); a crash is priced at the real fill 5 s later, while the paper bot books it as a total loss; the "organic
+volume" filter needs funding data and was skipped, as the bot does when it is missing.
+
+### 19.8 The Scan tab's alert
+
+All 24,256 coins again. `monEval` + `monAlertReasons` at the default minimum score 6, lists read every 10 s from launch to 4 h of age, one entry per
+coin at its first alert. Unknown in the data and left out: smart and winner wallets, VolTrak calls, hot themes.
+
+| | Coins | Average trade | Won | Crashed | Doubled first | 10x |
+|---|---|---|---|---|---|---|
+| First alert | 10,179 | **−6.5% ±1** (per period −6%, −6%, −9%) | 34% | 50% | 27% | 3.7% |
+| On the list, never an alert | 1,140 | −15.9% ±3 | 23% | 59% | 18% | 2.5% |
+
+A higher score is not a better trade (6: −8%, 7: −8%, 8: −7%, 10: −11%). Score 9 came out at −1.0% ±2.5 on 2,138 coins: the
+best group, still not above zero, and no more than one good group among many. Most first alerts (7,366) come in a coin's first
+minute, where coins that died before 150 trades are missing from the data, so the true result there is worse.
+
+The card therefore says "🔥 MOVING" instead of "🔥 STRONG", and the setting and the Telegram text say what the test showed.
+
+### 19.9 Limits
+
+- About 3.5 days of trades from one autumn. A different market can look different; the three periods agree with each other.
+- "Calls" are a stand-in, not VolTrak's. If VolTrak picks better or worse coins than this, the averages shift.
+- The insider bag was rebuilt from trades; GMGN's own tags, smart money, fresh wallets, mint traps and the sell route were
+  not testable.
+- The largest single coins move the averages. Read a difference of a few points as none.
+- The panel prints the 19.2 numbers under each verdict (`VTCore.TESTED`). Once your own calls are scored it shows those.

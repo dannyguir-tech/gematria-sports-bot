@@ -3,10 +3,11 @@ const H = require('./harness.cjs'); const {discordMsg, mint, sleep} = H;
 const ok = [], bad = []; const check = (name, cond, extra = '') => { (cond ? ok : bad).push(name); console.log((cond ? '  ok   ' : '  FAIL ') + name + (extra ? ' → ' + extra : '')); };
 const txt = (p, key) => p.evaluate(k => document.querySelector('#vts-root [data-vts="' + k + '"]')?.textContent || null, key);
 const SCRIPT = process.argv[2];
+const ONLY = process.env.ONLY, want = k => !ONLY || ONLY === k;   // ONLY=A runs the first case, B the second …; run.cjs starts them side by side
 (async () => {
   const M1 = mint('MxntFxrst'), M2 = mint('MxntSecond');
   // A. GMGN refuses requests that do not come from its own page
-  { const h = await H.make(SCRIPT); await h.setWorld({gmgn: '403'});
+  if (want('A')) { const h = await H.make(SCRIPT); await h.setWorld({gmgn: '403'});
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(5000);
     const all = await p.evaluate(() => document.getElementById('vts-root').innerText);
     console.log('A. GMGN answers 403 on pump.fun');
@@ -18,7 +19,7 @@ const SCRIPT = process.argv[2];
     check('backs off for 60 s instead of hammering', n2 === n1, n1 + ' requests, then ' + (n2 - n1) + ' more in 8 s');
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // B. more than 50 trades between two reads: pages back, at most 4 pages a round
-  { const h = await H.make(SCRIPT); await h.setWorld({tradeMode: 'burst'});
+  if (want('B')) { const h = await H.make(SCRIPT); await h.setWorld({tradeMode: 'burst'});
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(9000);
     const tr = await p.evaluate(() => window.__gm.xhr.filter(x => /token_trades_v2/.test(x.url)).map(x => (x.url.match(/cursor=(\d+)/) || [0, 'first'])[1]));
     console.log('B. burst of trades'); console.log('   trade requests:', tr.join(' '));
@@ -26,7 +27,7 @@ const SCRIPT = process.argv[2];
     check('each later round reads at most 4 pages', rounds.length >= 1 && rounds.every(n => n <= 4), 'pages per round: ' + rounds.join(', '));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // B2. a coin with no trades when the page opens: the first trade still shows up
-  { const h = await H.make(SCRIPT); await h.setWorld({tradeMode: 'none'});
+  if (want('C')) { const h = await H.make(SCRIPT); await h.setWorld({tradeMode: 'none'});
     const p = await h.open('https://pump.fun/coin/' + M1); await sleep(6000);
     const before = await p.evaluate(() => window.__gm.xhr.filter(x => /token_trades_v2/.test(x.url)).length);
     await h.setWorld({tradeMode: 'steady', t0: Date.now()}); await sleep(9000);
@@ -36,7 +37,7 @@ const SCRIPT = process.argv[2];
     check('trades appear once they start', /GMGN trades \d+s ago/.test(await txt(p, 'feed') || '') && after > before, await txt(p, 'feed'));
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // C. strict page rules
-  { const h = await H.make(SCRIPT);
+  if (want('D')) { const h = await H.make(SCRIPT);
     const p = await h.open('https://pump.fun/coin/' + M1 + '?csp=style'); await sleep(2500);
     console.log('C. page rules');
     check('inline styles refused → Tampermonkey style injection used', await p.evaluate(() => window.__gm.styles) >= 1, 'GM_addStyle calls: ' + await p.evaluate(() => window.__gm.styles));
@@ -51,7 +52,7 @@ const SCRIPT = process.argv[2];
     check('non-coin pump.fun page: panel up, nothing asked from GMGN', await s.evaluate(() => !!document.getElementById('vts-root')) && await s.evaluate(() => window.__gm.xhr.filter(x => /gmgn\.ai/.test(x.url)).length) === 0);
     check('no page errors', h.errs.length === 0, h.errs.join(' | ')); await h.browser.close(); }
   // D. Auto-open off → Discord opens nothing; old-version receiver record (no site) is not trusted as a pump.fun tab
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.autoload': false}});
+  if (want('E')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.autoload': false}});
     const d = await h.open('https://discord.com/channels/123/1531866550968254514');
     await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000001', mint('MxntZero'), 'Old Coin', 'OLD', Date.now() - 3600000)); await sleep(3200);
     await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000002', M1, 'First Coin', 'FRST', Date.now())); await sleep(2500);
@@ -60,7 +61,7 @@ const SCRIPT = process.argv[2];
     check('notification says so', h.log.some(x => x.kind === 'note' && /Auto-open is off/.test(x.text)), h.log.filter(x => x.kind === 'note').map(x => x.text).join(' || '));
     check('Discord line explains, and does not send you to a button that would not open calls either', /No pump\.fun tab is open and Auto-open is off: calls are saved and announced, not opened\./.test(await txt(d, 'receiver') || ''), await txt(d, 'receiver'));
     await h.browser.close(); }
-  { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.receiver': {id: 'old-gmgn-tab', at: Date.now() + 60000}}});
+  if (want('F')) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999', 'vts3.receiver': {id: 'old-gmgn-tab', at: Date.now() + 60000}}});
     const d = await h.open('https://discord.com/channels/123/1531866550968254514');
     await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000001', mint('MxntZero'), 'Old Coin', 'OLD', Date.now() - 3600000)); await sleep(3200);
     console.log('E. a receiver saved by an older version (GMGN tab, no site)');
@@ -69,7 +70,7 @@ const SCRIPT = process.argv[2];
     check('call opens a pump.fun tab, which takes over', h.log.some(x => x.kind === 'open' && x.text === 'https://pump.fun/coin/' + M1) && h.shared['vts3.receiver']?.site === 'pump', JSON.stringify(h.shared['vts3.receiver']));
     // two calls 2 s apart with no tab: one tab only
     await h.browser.close(); }
-  for (const slowMs of [0, 3000]) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}, slowMs});
+  for (const slowMs of [0, 3000].filter(x => want('G') || want('G-' + x))) { const h = await H.make(SCRIPT, {store: {'vts3.authorId': '999'}, slowMs});
     const d = await h.open('https://discord.com/channels/123/1531866550968254514');
     await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000001', mint('MxntZero'), 'Old Coin', 'OLD', Date.now() - 3600000)); await sleep(3200);
     await d.evaluate(html => document.getElementById('msgs').insertAdjacentHTML('beforeend', html), discordMsg('1000000000000000002', M1, 'First Coin', 'FRST', Date.now()));

@@ -2,6 +2,10 @@
 
 For whoever sets up the server (you, or an AI agent such as Devin acting for you).
 
+> **Read first (Dec 2026):** these trading rules were checked on 3.5 days of real pump.fun trades. They beat random coins
+> and still lose about 6.3% per trade after costs (`docs/voltrak-roadmap.md` §19.7). Hosting the bot with the current rules
+> is not recommended.
+
 ## What this is
 
 A **paper-trading** bot. It watches every new Pumpfun launch live, applies the rules in `engine/src/rules.mjs`

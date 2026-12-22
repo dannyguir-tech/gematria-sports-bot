@@ -85,10 +85,11 @@ test('"whole since": a hole moves it up, the first read is whole from the window
 // ---- the page's own tradePoll, run as written, against a fake GMGN list and a fake clock ----
 function pollRig(coin) {
   const a = src.indexOf('  let tpBusy=false, tpAt=0, tpFail=0;'), mark = 'tpFail+1;}\n  }\n', b = src.indexOf(mark, a) + mark.length;
-  assert.ok(a > 0 && b > a, 'tradePoll found in the page code');
-  const env = {clock: T0, requests: [], fed: [], dev: [], reply: null, PUMP: true, current: MINT, isReceiver: true, TP_MS: 4000, KEEP_MS: KEEP, solUsd: null, solAt: 0,
+  const c = src.indexOf('  function pruneLive(now){'), prune = src.slice(c, src.indexOf('\n  }\n', c) + 5);
+  assert.ok(a > 0 && b > a && c > 0, 'tradePoll and pruneLive found in the page code');
+  const env = {clock: T0, requests: [], fed: [], dev: [], reply: null, PUMP: true, current: MINT, isReceiver: true, TP_MS: 4000, KEEP_MS: KEEP, RUG_SALE_MS: 600000, solUsd: null, solAt: 0,
     document: {hidden: false}, gmS: {pauseTill: 0}, tradeKey: V.tradeKey, rugLive: new Map([[MINT, {status: 'ok'}]]),
-    live: {mint: MINT, first: 0, at: 0, trades: [], keys: new Set(), prunedAt: T0, fill: null, gapAt: 0},
+    live: {mint: MINT, first: 0, at: 0, trades: [], keys: new Set(), log: [], logKeys: new Set(), prunedAt: T0, fill: null, gapAt: 0},
     get: (k, d) => d, putProf() {}, mineAdd() {}, devAlert() {}, latMark() {}, soon() {}};
   env.Date = {now: () => env.clock};
   env.idle = () => env.document.hidden && !env.isReceiver;
@@ -100,7 +101,7 @@ function pollRig(coin) {
     const cur = (path.match(/[?&]cursor=([^&]+)/) || [])[1], list = coin.rows(env.clock), from = cur ? +cur : 0;
     return {status: 200, data: {code: 0, data: {history: list.slice(from, from + 50), next: from + 50 < list.length ? String(from + 50) : null}}};
   };
-  const tradePoll = new Function('VTCore', 'env', 'with(env){' + src.slice(a, b) + ';return tradePoll;}')(V, env);
+  const tradePoll = new Function('VTCore', 'env', 'with(env){' + prune + src.slice(a, b) + ';return tradePoll;}')(V, env);
   env.round = async (ms = 4000) => { env.clock += ms; await tradePoll(); };
   return env;
 }
@@ -167,7 +168,8 @@ test('pump.fun trade list, GMGN refuses (403 or 429): every GMGN read in the tab
 
 test('the page keeps one window length: both trade paths clean up with the same constant the read uses', () => {
   assert.match(src, /TP_MS=4000, KEEP_MS=360000;/);
-  assert.equal((src.match(/\.filter\(t=>(?:at|now)-t\.at<=KEEP_MS\)\.slice\(-3000\)/g) || []).length, 2);
+  assert.equal((src.match(/\.filter\(t=>now-t\.at<=KEEP_MS\)\.slice\(-3000\)/g) || []).length, 1, 'one clean-up');
+  assert.equal((src.match(/^ +pruneLive\((?:at|now)\);$/gm) || []).length, 2, 'used by the socket and by the trade list');
   assert.ok(!/t\.at<=360000/.test(src));
 });
 

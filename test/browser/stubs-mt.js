@@ -3,7 +3,7 @@
   const seed = window.__seed || {};
   const store = new Map(Object.entries(seed.store || {})), listeners = new Map();
   const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
-  const G = window.__gm = {store, notes: [], xhr: [], opened: [], clip: null, styles: 0};
+  const G = window.__gm = {store, said: [], notes: [], xhr: [], opened: [], clip: null, styles: 0};
   const fire = (k, old, v, remote) => { for (const fn of listeners.get(k) || []) { try { fn(k, old, v, remote); } catch (e) { console.error('listener ' + k, e); } } };
   window.__gmRemote = (k, v, del) => { const old = store.get(k); if (del) store.delete(k); else store.set(k, v); fire(k, old, del ? undefined : v, true); };
   Object.assign(window, {
@@ -23,5 +23,5 @@
   window.open = u => { G.opened.push(u); window.__gmOpen(u); return null; };
   class FakeWS extends EventTarget { constructor(url) { super(); this.url = url; (window.__ws = window.__ws || []).push(this); setTimeout(() => this.dispatchEvent(new Event('open')), 1); } send() {} close() {} }
   window.WebSocket = FakeWS;
-  try { window.speechSynthesis.speak = () => {}; } catch (_) {}
+  try { window.speechSynthesis.speak = u => { G.said.push(u.text); }; } catch (_) {}
 })();
