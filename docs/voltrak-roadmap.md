@@ -35,6 +35,8 @@ The worker, database, harness, paper trading, optimization loop and live engine 
   - The same test on the **paper bot's rules** (they beat random coins and still lose 6 to 9% per trade, §19.7) and on the
     **Scan tab's alert** (−12%, §19.8).
   - **Copying wallets** was tested on 60 days of trades and is not worth building (§20.2, `research/copy-test/`).
+  - **An edge on paper** was found for the first time: a model on the full trade feed, +7 to +10% per trade on two unseen weeks for a
+    fast bot (§20.4, `research/edge-search/`). It fades within weeks and has to pass on newer trades before anything is built.
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -140,6 +142,17 @@ A spread-out top 10 and buyers who have not sold raise the odds. That sounds wro
 periods. The old rules gave both of them plus points. A likely reason, not tested: a wide, unsold holder list early on is
 often one team's bundled wallets, which leave together, while early buyers who already sold can no longer dump.
 
+### 3c. What became of the old checks
+
+Shown under "Other numbers · no effect in the test", no longer part of the verdict: insider bag, bundlers, snipers, funder
+cluster, launch block, dev launches and rug ratio, dev / funder seen before, rat / bait tags, app traders, fresh wallets,
+smart money, holder growth, organic share, bots, holders in profit, fees, tape patterns (same-size buys, almost no sells),
+move since the call. Not everything could be tested: GMGN's tags (rat, bait, smart, fresh, app) are not in the trade data,
+so they are information because nothing shows they work, not because a test cleared them. Mint traps and the sell route
+could not be tested either; they stay red because a coin that cannot be sold is a loss by definition.
+
+The points of the old checks are in this file's history (commit `06446aa`, §3b).
+
 ### 3d. Known buyers (5.4)
 
 - **Known** = a wallet this browser has already seen buying on two or more *other* coins. It says nothing about how good the
@@ -154,17 +167,6 @@ often one team's bundled wallets, which leave together, while early buyers who a
 - The voice, the saved record and the Telegram message wait for this reading (up to 30 s and 25 s), so they say what the bar
   says. A pump.fun tab that was in the background first loads the newer trades.
 - Limits are in `VTCore.CROWD`. Evidence: §20.1.
-
-### 3c. What became of the old checks
-
-Shown under "Other numbers · no effect in the test", no longer part of the verdict: insider bag, bundlers, snipers, funder
-cluster, launch block, dev launches and rug ratio, dev / funder seen before, rat / bait tags, app traders, fresh wallets,
-smart money, holder growth, organic share, bots, holders in profit, fees, tape patterns (same-size buys, almost no sells),
-move since the call. Not everything could be tested: GMGN's tags (rat, bait, smart, fresh, app) are not in the trade data,
-so they are information because nothing shows they work, not because a test cleared them. Mint traps and the sell route
-could not be tested either; they stay red because a coin that cannot be sold is a loss by definition.
-
-The points of the old checks are in this file's history (commit `06446aa`, §3b).
 
 ## 4. Gaps found in the current data
 
@@ -977,6 +979,8 @@ against 25%), and the averages come out the same.
   about 6%.
 - Without an edge, 15 trades a day at 3% of the bankroll end a median month at −59%, 5 a day at −28%. About two green days
   in three would need an average of roughly +6% per trade after costs.
+- This is about signs a browser can see on one coin. With every trade of every coin and each wallet's last 7 days a model finds a
+  small edge on paper: §20.4.
 - No effect on the result once one-team coins are out: launch bag, insiders selling while the dev side is small, net
   buyers, holder growth, volume ÷ MC, organic share, bots, holders in profit, drop from the high, fees, largest buyer,
   same-size buys, almost no sells, a cooling price, the dev's earlier crashed coins (−9% ±5 on 340 calls).
@@ -1102,7 +1106,9 @@ and sells 3 s after it, or at −30%. On days not used to choose anything:
   lists lose 5 to 11%.
 - Ranking wallets by what their *copiers* made over 14 days: +7.5% on 965 trades, the only one of the fixed lists that stayed
   above zero. After a copy bot's fee and normal delays 0 to +3%, carried by 10 trades and 5 wallets, and the list changes from
-  day to day. Telling it from zero would take 4,000 to 5,000 paper trades.
+  day to day. As written down before the unseen days were opened it fails its own rule (+5.7%, range −1.5 to +13.4). Telling it
+  from zero would take 4,000 to 5,000 paper trades.
+- Five independent reviewers checked it. No information from the future, same numbers from the raw trades.
 - Recommendation: no copy bot. It would mean paying for speed to follow a list that may earn nothing.
 
 ### 20.3 Winner wallets
@@ -1110,3 +1116,25 @@ and sells 3 s after it, or at −30%. On days not used to choose anything:
 The script's own sign (early buyers of coins that doubled, two or more such coins) on the same trades: coins where two or more
 of them bought lose 10.5% (August) and 12.2% (September) per trade with the Runner plan, about as much as any alert.
 9 alerts in 10 have two or more of them, so the sign says nothing new. Since 5.4 it is a note only.
+
+### 20.4 A model on every coin
+
+Question from the user: "why don't you create an edge with data, any filters to add". Full results, rules and scripts:
+`research/edge-search/`. The rules were written down before the first result, and two weeks (Sep 22 – Oct 6) were opened once.
+
+- **The model:** about 50 coins a day that are still on the curve, 0.5 SOL each, sold 5 minutes later by the clock. **+10.4% per
+  trade after costs** on the sealed weeks (804 trades, 95% range +3.1 to +18.5; +10.7% when bought after 10 s instead of 3).
+- **Five independent reviewers could not break it.** Prices, signs and wallet records rebuilt from the raw trades are the same, no
+  sign knows the future, models trained on shuffled results never reach it, and a version built from zero is above zero too. Their
+  fair number is **+7 to +10%** for a fast bot.
+- **What it earns on:** about one pick in three is pushed off the curve within the 5 minutes (+80%), those that stay lose 27.5%.
+  6 trades in 10 lose, 1 in 4 loses half or more, and without the 20 best of 804 trades there is no profit.
+- **By hand** +4 to +6%, range including zero. With the Runner exits +1.2%. With 5 SOL per signal it is gone.
+- **It gets old:** +9.6% up to 30 days from the learning period, +2.0% beyond. The data ends on Oct 8, so the estimate
+  for switching it on today is about zero (−3 to +4%). It has to learn again every few weeks from at least 4 weeks of all trades.
+- **Simple filters fail.** The best of 603 million made +15% in practice and −5.3% on the sealed weeks. Nothing to add to the script.
+- It misses the agreed definition of a win: green days 67% against 70%, and far more than 5% heavy losses.
+
+Decision needed from the user: newer trades (30 days for $100 from pumpdata.fun, one day free), then the frozen and a freshly
+learned model on them. Above zero with the whole 95% range: paper bot without a wallet, on a server with the full trade feed.
+Otherwise: stop.

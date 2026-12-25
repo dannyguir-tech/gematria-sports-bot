@@ -1,0 +1,16 @@
+learned on 872738 moments of 165577 coins, days 20676 - 20714
+sealed days with data 15
+all curve moments, sold after 5 min -14.2 %; one random moment per coin -25.0 %
+RECIPE 1, about 50 a day         804 trades  53.6/day avg  +10.4% [ +3.1 to +18.5] 10 s  +10.7% | median  -15% won  41% half lost  27% | no best 1%   +3.7% | green days  67% | cap300 +6.3%
+RECIPE 1, about 25 a day         409 trades  27.3/day avg  +16.9% [ +5.4 to +29.5] 10 s  +14.7% | median  -11% won  43% half lost  27% | no best 1%   +9.5% | green days  73% | cap300 +10.4%
+RECIPE 1, about 15 a day         244 trades  16.3/day avg  +17.2% [ +4.7 to +34.4] 10 s  +12.0% | median  -14% won  43% half lost  29% | no best 1%   +9.2% | green days  80% | cap300 +8.2%
+d     20718  20719  20720  20721  20722  20723  20724  20725  20726      20727  20728  20729  20730  20731  20732
+size  62.00  65.00  55.00  57.00  66.00  47.00  36.00  34.00  34.00  57.000000  79.00  37.00  89.00  51.00  35.00
+mean   0.24  -0.01   0.13   0.18   0.10  -0.08   0.16   0.05   0.02   0.450000   0.11  -0.05  -0.07   0.31  -0.01
+sum   14.61  -0.66   7.42  10.16   6.57  -3.84   5.67   1.75   0.61  25.639999   9.02  -1.92  -6.45  15.58  -0.21
+coins passing 400 SOL on the curve 3967 hold 2 min -5.1 %
+RECIPE 2, simple filter          666 trades  44.4/day avg   -5.3% [ -9.8 to  -1.4] 10 s   -4.7% | median   -6% won  40% half lost  11% | no best 1%   -7.3% | green days  33% | cap300 -5.3%
+d     20718  20719  20720  20721  20722  20723  20724  20725  20726  20727  20728  20729  20730  20731  20732
+size  34.00  44.00  29.00  32.00  37.00  25.00  54.00  61.00  47.00  43.00  45.00  47.00  71.00  52.00  45.00
+mean  -0.19   0.03   0.01   0.03  -0.06  -0.16  -0.22  -0.09  -0.06   0.04   0.08  -0.09  -0.03  -0.05  -0.05
+sum   -6.32   1.47   0.38   1.03  -2.26  -4.00 -11.80  -5.41  -2.97   1.60   3.78  -4.08  -2.05  -2.60  -2.33

@@ -71,10 +71,19 @@ The trades themselves were possible: the best ones are in busy coins with real m
 **Also tried, not better:** about 5,000 versions (other exits, price limits, "several winners in the same coin", fewer or more
 wallets), a model that scores every buy (−1.6%), a learned wallet score, and C7 without coins that mostly strangers buy.
 
-**Checked independently:** four reviewers tried to refute these results. Two rebuilt them from the raw trades with their own code and
-got the same numbers. What they corrected is in the text above: how much of the loss is one scam, that C7's +7.5% is the lucky
-end, and that the bankroll path proves nothing. A fifth check, for information leaking from the future, was still running when
-this was written.
+**Checked independently:** five reviewers tried to refute these results. Two rebuilt them from the raw trades with their own code
+and got the same numbers, a third deleted everything after midnight and got the same ten wallets. Nothing in the wallet choice
+knows the future. What they corrected:
+
+- C7 as it was written down **before** the unseen days were opened (10 s behind, at most 20% above the wallet's price) makes
+  +5.7% before the copy-bot fee, range −1.5 to +13.4, 52% green days. That fails the test's own rule ("above zero, and the
+  whole range too"). The +7.5% is a reading chosen afterwards.
+- The data has many more holes of 15 s and longer than the listed ones. If the copier sells whenever the data stops, C7 falls from
+  +7.5 to +4.6%; its best trade ran through a 3-minute hole just above its stop.
+- One path of the money rules falls 39% from its top, not 30%.
+- The top lists lose more than random wallets only because of the launch insiders. Without wallets that dumped on copiers before,
+  they lose less than random wallets, but they still lose.
+- The copier pays its own price impact twice, so all results are 1 to 2 points too strict.
 
 ## What came out of it for the script
 
