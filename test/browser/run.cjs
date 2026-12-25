@@ -3,7 +3,7 @@
 const {spawn} = require('child_process'), fs = require('fs'), path = require('path');
 const SCRIPT = path.resolve(process.argv[2]), OUT = path.resolve(process.argv[3] || path.join(__dirname, 'shots')), MAX = +process.argv[4] || 8;
 const of = (suite, keys) => keys.map(k => [suite, k]);
-const JOBS = [['review', 'P'], ['flow'], ...of('verdicts', ['1/4', '2/4', '3/4', '4/4', 'messages']), ['ui'], ...of('history', ['1/4', '2/4', '3/4', '4/4']), ...of('chain', ['1/4', '2/4', '3/4', '4/4']), ...of('edge', ['A', 'B', 'C', 'D', 'E', 'F', 'G-0', 'G-3000']), ...of('review', ['I-closed', 'I-frozen', 'J', 'M', 'L', 'R', 'H', 'K', 'Q', 'O'])];
+const JOBS = [['review', 'P'], ['flow'], ...of('verdicts', ['1/4', '2/4', '3/4', '4/4', 'messages']), ['ui'], ...of('history', ['1/4', '2/4', '3/4', '4/4']), ...of('chain', ['1/4', '2/4', '3/4', '4/4']), ...of('edge', ['A', 'B', 'C', 'D', 'E', 'F', 'G-0', 'G-3000']), ...of('crowd', ['voice', 'background-strangers', 'background-known', 'record']), ...of('review', ['I-closed', 'I-frozen', 'J', 'M', 'L', 'R', 'H', 'K', 'Q', 'O'])];
 fs.mkdirSync(OUT, {recursive: true});
 const run = ([suite, only]) => new Promise(done => {
   const name = (only ? suite + '-' + only : suite).replace('/', 'of'), t0 = Date.now(), p = spawn(process.execPath, [path.join(__dirname, suite + '.cjs'), SCRIPT, ...(/ui|verdicts|history/.test(suite) ? [OUT] : [])], {env: {...process.env, ...(only ? {ONLY: only} : {})}});
@@ -16,6 +16,6 @@ const run = ([suite, only]) => new Promise(done => {
 (async () => {
   const left = [...JOBS], res = []; await Promise.all(Array.from({length: MAX}, async () => { while (left.length) res.push(await run(left.shift())); }));
   const sum = s => res.filter(r => !s || r.suite === s).reduce((a, r) => a + r.ok, 0), bad = res.filter(r => r.bad || r.code);
-  console.log('\n' + ['flow', 'edge', 'ui', 'review', 'verdicts', 'chain', 'history'].map(s => s + ' ' + sum(s)).join(', ') + '\n' + sum() + ' ok, ' + bad.reduce((a, r) => a + r.bad, 0) + ' failed' + (bad.length ? ' in ' + bad.map(r => r.name).join(', ') : ''));
+  console.log('\n' + ['flow', 'edge', 'ui', 'review', 'verdicts', 'crowd', 'chain', 'history'].map(s => s + ' ' + sum(s)).join(', ') + '\n' + sum() + ' ok, ' + bad.reduce((a, r) => a + r.bad, 0) + ' failed' + (bad.length ? ' in ' + bad.map(r => r.name).join(', ') : ''));
   process.exit(bad.length ? 1 : 0);
 })();

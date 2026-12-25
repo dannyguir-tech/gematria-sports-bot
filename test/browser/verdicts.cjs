@@ -1,21 +1,26 @@
-// Every verdict of the 5.3 rules on a real panel: one fake coin per verdict, on its own pump.fun tab, with a saved call.
+// Every verdict of the 5.4 rules on a real panel: one fake coin per verdict, on its own pump.fun tab, with a saved call.
 // node verdicts.cjs <script> [outdir]     (DSF=2 for sharp screenshots)
 const H = require('./harness.cjs'); const {discordMsg, mint, sleep} = H; const fs = require('fs');
 const ok = [], bad = []; const check = (name, cond, extra = '') => { (cond ? ok : bad).push(name); console.log((cond ? '  ok   ' : '  FAIL ') + name + (extra ? ' → ' + extra : '')); };
 const SCRIPT = process.argv[2], OUT = process.argv[3] || __dirname + '/shots'; fs.mkdirSync(OUT, {recursive: true});
 const wild = {migrated: true, ageSec: 120, top10: 0.12, hold70: 0.82, price: 9e-5}, team = {migrated: true, devTeam: 0.72, price: 4e-4, holders: 102, ageSec: 300};
-// name, coin, call, extra storage, expected {mode, title, why, facts, tiles, shield}
+// Who is buying: 25 pages with a usual share of 40% known buyers, and either nobody or everybody of this coin's buyers seen before.
+const seen = known => ({'vts3.crowd': {v: 1, once: '', known: known ? Array.from({length: 45}, (_, i) => 'W' + String(i).padStart(3, '0') + 'a11e').join('') : '', shares: {pump: Array(25).fill(40)}, coins: []}});
+// name, coin, call, extra storage, expected {mode, title, why, facts, tiles, shield, crowd = the row "Known buyers"}
 const CASES = [
-  ['plain', {}, {}, {}, {mode: 'clear', title: /^🔵 NO TRAP SIGNS — crash odds \d+%$/, rec: /^Not a buy signal: nothing tested picks winners in advance\. Test on 1,801/}],
+  ['plain', {}, {}, {}, {mode: 'clear', title: /^🔵 NO TRAP SIGNS — crash odds \d+%$/, rec: /^Not a buy signal: nothing tested picks winners in advance\. Test on [\d,]+/, crowd: /^Known buyers0\.0% of 4\d · learning, 1 of 20 coins$/}],
   ['calm', {price: 1.5e-5, ageSec: 6000, hold70: 0.1}, {callMc: 14000}, {}, {mode: 'clear', title: /^🔵 LOW CRASH ODDS — \d+%$/, tile: ['Crash odds', 'calm'], rec: /^Not a buy signal/}],
   ['up 5x', {price: 1.6e-4, migrated: true, ageSec: 1500, hold70: 0.2}, {callMc: 30000}, {}, {mode: 'clear', title: /^🔵 NO TRAP SIGNS/, facts: /^Now [45]\.\d× the call price\. About 4 in 10 coins doubled again from here, at any level up to 50×$/}],
   ['up 60x', {price: 1.9e-3, migrated: true, ageSec: 1500, hold70: 0.2, holders: 4000}, {callMc: 30000}, {}, {mode: 'clear', facts: /^Now [56]\d× the call price$/}],
-  ['crash risk', wild, {callMc: 60000}, {}, {mode: 'wait', title: /^🟡 HIGH CRASH RISK — \d\d%$/, why: /Raises it: already graduated/, tile: ['Crash odds', 'warn'], rec: /^Test on 1,309/}],
-  ['one team', team, {callMc: 300000, holders: 90}, {}, {mode: 'avoid', title: /^🔴 STAY AWAY — one team controls this coin$/, why: /holds 72%/, tile: ['Dev side', 'bad'], shield: /STAY AWAY/, rec: /^Test on 886 .*97% crashed/}],
+  ['crash risk', wild, {callMc: 60000}, {}, {mode: 'wait', title: /^🟡 HIGH CRASH RISK — \d\d%$/, why: /Raises it: already graduated/, tile: ['Crash odds', 'warn'], rec: /^Test on [\d,]+/}],
+  ['strangers', {hold70: 0.2}, {}, seen(false), {mode: 'wait', title: /^🟡 DUMP RISK — mostly strangers are buying$/, why: /^None of the last 4\d buyers was seen on 2 or more of your other coins \(usual: 40%\)/, rec: /1 trade in \d lost half or more/, crowd: /^Known buyers0\.0% of 4\d · usual 40%$/}],
+  ['strangers, high odds', {}, {}, seen(false), {mode: 'wait', title: /^🟡 DUMP RISK — mostly strangers are buying$/, why: /Crash odds (7[5-9]|8\d)%/, rec: /1 trade in \d lost half or more/}],
+  ['known crowd', {}, {}, seen(true), {mode: 'clear', title: /^🔵 NO TRAP SIGNS/, crowd: /^Known buyers100% of 4\d · usual 40%$/}],
+  ['one team', team, {callMc: 300000, holders: 90}, {}, {mode: 'avoid', title: /^🔴 STAY AWAY — one team controls this coin$/, why: /holds 72%/, tile: ['Dev side', 'bad'], shield: /STAY AWAY/, rec: /^Test on [\d,]+ .*9\d% crashed/}],
   ['team sells', {...team, devSells: true, usd: 8}, {callMc: 300000, holders: 90}, {}, {mode: 'dump', title: /^🚨 THE TEAM IS SELLING — get out, stay out$/, tile: ['Dev side', 'bad'], shield: /The team is selling/, insiders: 'bad', wait: 45000, alarm: true}],
   ['dev sells, small', {devSells: true}, {}, {}, {mode: 'clear', facts: /Dev side sold .*No worse in the test while the dev side holds only (1\.0|0\.\d+)%/, insiders: 'plain', wait: 30000}],
   ['hint only', {migrated: true, devHold: null, devTeam: null, price: 4.3e-4, holders: 102, ageSec: 300}, {callMc: 300000, holders: 90}, {}, {mode: 'avoid', title: /^🔴 STAY AWAY — looks controlled by one team$/, tile: ['Dev side', 'bad'], shield: /STAY AWAY/}],
-  ['quiet', {usd: 0.005, vol5m: 300, vol1h: 9000}, {}, {}, {mode: 'wait', title: /^🟡 TOO QUIET — hardly any trading$/, why: /traded in 5 min/, rec: /^Test on 3,423/}],
+  ['quiet', {usd: 0.005, vol5m: 300, vol1h: 9000}, {}, {}, {mode: 'wait', title: /^🟡 TOO QUIET — hardly any trading$/, why: /traded in 5 min/, rec: /^Test on [\d,]+/}],
   ['no dev data', {devHold: null, devTeam: null}, {}, {}, {mode: 'wait', title: /^🟡 NOT ENOUGH DATA YET$/, why: /Missing: dev side/, rec: /^$/}],
   ['costly', {cost: 15}, {}, {}, {mode: 'wait', title: /^🟡 EXPENSIVE TO EXIT — −15% round trip$/, tile: ['Round trip', 'warn']}],
   ['no way to sell', {noSell: true}, {}, {}, {mode: 'avoid', title: /^🔴 STAY AWAY — trap$/, why: /honeypot/, shield: /STAY AWAY/}],
@@ -27,7 +32,7 @@ const read = p => p.evaluate(() => { const r = document.getElementById('vts-root
   const over = [...r.querySelectorAll('.vx,.vx-facts,.parts .pt,.grade,.ck,.ck span,.ck b,.scale span,.lbl,.tag')].filter(e => bx(e).width > 0 && e.scrollWidth > e.clientWidth + 2).map(e => (e.className || e.tagName) + ': ' + e.textContent.slice(0, 40));
   return {hidden: q('vx').hidden, cls: q('vx').className, title: t('vx-title'), why: t('vx-why'), facts: [...q('vx-facts').children].map(e => e.textContent), rec: t('vx-rec'), grade: q('grade').className, gradeText: t('grade-text'), gradeNote: t('grade-note'), mini: t('mini-text'),
     tiles: [...q('parts').children].map(e => [e.querySelector('.lbl').textContent, e.className.replace(/^pt /, ''), e.querySelector('b').textContent, e.querySelector('small').textContent]), heads: [...r.querySelectorAll('.ckh')].map(e => e.textContent),
-    red: [...r.querySelectorAll('.ck.fail,.ck.warn')].map(e => e.textContent), ins: q('ins').hidden ? 'hidden' : q('ins').className, insLine: q('ins').querySelector('.exit')?.className, shield: document.getElementById('vts-shield')?.textContent || '', over, all: r.innerText}; });
+    red: [...r.querySelectorAll('.ck.fail,.ck.warn')].map(e => e.textContent), crowd: [...r.querySelectorAll('.ck')].map(e => e.textContent).find(t => /^.?Known buyers/.test(t))?.replace(/^.(?=Known)/, '') || '', ins: q('ins').hidden ? 'hidden' : q('ins').className, insLine: q('ins').querySelector('.exit')?.className, shield: document.getElementById('vts-shield')?.textContent || '', over, all: r.innerText}; });
 (async () => {
   const run = async ([name, coin, call, extra, want, suffix], i) => {
     const m = mint('Case' + 'ABCDEFGHJKLMNPQRSTUVWXYZ'[i], suffix || 'pump'), id = '10000000000000001' + String(i).padStart(2, '0'), at = Date.now() - 60000, {in: isIn, ...store} = extra;
@@ -57,9 +62,11 @@ const read = p => p.evaluate(() => { const r = document.getElementById('vts-root
       if (want.rec) check(name + ': what the test showed', want.rec.test(s.rec), s.rec);
       check(name + ': tiles', s.tiles.map(t => t[0]).join() === 'Dev side,Crash odds,Round trip,Data' && (want.tile ? s.tiles.find(t => t[0] === want.tile[0])[1] === want.tile[1] : true) && s.tiles.filter(t => /bad|warn/.test(t[1])).length <= (want.tile ? 2 : 1), s.tiles.map(t => t[0] + ' ' + t[1]).join(', '));
       check(name + ': red box over the page only for red verdicts', want.shield ? want.shield.test(s.shield) : s.shield === '', s.shield);
+      if (want.crowd) { const M = h.shared['vts3.crowd'], g = h.shared['vts3.gm.' + id]?.x49; check(name + ': who is buying', want.crowd.test(s.crowd), s.crowd);
+        check(name + ': the coin is learned once, its buyers and its share kept', M?.coins?.length === 1 && M.shares.pump.length === (want.mode === 'wait' || /usual/.test(s.crowd) ? 26 : 1) && M.once.length + M.known.length >= 40 * 8 && g?.crowdN >= 40, JSON.stringify({coins: M?.coins, pages: M?.shares?.pump?.length, crowd: g?.crowd, usual: g?.crowdUsual, n: g?.crowdN})); }
       if (want.insiders) check(name + ': insider box', want.insiders === 'bad' ? /bad/.test(s.ins) : s.ins === 'ins' && s.insLine === 'exit', s.ins + ' / ' + s.insLine);
       const red = /avoid|dump/.test(want.mode) && name !== 'other launchpad', RED = 'rgb(255, 84, 104)';
-      check(name + ': collapsed bar and corner button ' + (red ? 'turn red and say it' : 'show the odds or the reason'), !s.bar.cut && (red ? s.bar.bg === RED && s.corner.ring === RED && /^(STAY AWAY|TEAM SELLING)$/.test(s.bar.chip) && s.corner.title.includes(s.bar.chip) : s.corner.ring !== RED && (/^CRASH ODDS \d+%$|^TOO QUIET$|^NO DATA YET$|^COSTLY EXIT$|^SKIP$/.test(s.bar.sym)) && s.corner.title.includes(s.bar.sym)), JSON.stringify(s.bar) + ' ' + s.corner.ring);
+      check(name + ': collapsed bar and corner button ' + (red ? 'turn red and say it' : 'show the odds or the reason'), !s.bar.cut && (red ? s.bar.bg === RED && s.corner.ring === RED && /^(STAY AWAY|TEAM SELLING)$/.test(s.bar.chip) && s.corner.title.includes(s.bar.chip) : s.corner.ring !== RED && (/^CRASH ODDS \d+%$|^TOO QUIET$|^NO DATA YET$|^COSTLY EXIT$|^DUMP RISK$|^SKIP$/.test(s.bar.sym)) && s.corner.title.includes(s.bar.sym)), JSON.stringify(s.bar) + ' ' + s.corner.ring);
       check(name + ': no "careful / don’t chase / FOMO" anywhere on the panel', !/chas(e|ing)\b|careful|fomo|too late|green light/i.test(s.all));
       check(name + ': "no effect" numbers are never red or yellow', s.heads.includes('Other numbers · no effect in the test') || s.heads.length === 0, s.heads.join(', '));
     }

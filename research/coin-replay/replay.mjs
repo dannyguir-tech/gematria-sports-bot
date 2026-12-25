@@ -16,6 +16,9 @@ for (let s = 0; s <= 300; s += 30) TICKS.push(s);
 for (let s = 360; s <= 1800; s += 120) TICKS.push(s);
 for (let s = 2100; s <= 7200; s += 300) TICKS.push(s);
 
+// 5.4: who is buying, read once when the page opens at the call (crowd.mjs). Older scripts have no such check.
+const crowd = VT.crowdLook && fs.existsSync(dir + '/crowd.json') ? JSON.parse(fs.readFileSync(dir + '/crowd.json', 'utf8')) : {};
+
 const mine = calls.filter((_, i) => i % parts === part), stream = fs.createWriteStream(out);
 for (const C of mine) {
   const lo = M.starts[C.c], hi = M.starts[C.c + 1], coin = M.coins[C.c], t0 = coin.t0, dev = coin.dev, callP = q[C.k] / b[C.k];
@@ -89,6 +92,7 @@ for (const C of mine) {
       retention: fb > 0 ? (100 * fh) / fb : null, profitShare: all > 0 ? (100 * up) / all : null, moveSinceCall: move, exitCost: rt, allIn: rt, conf: { stale: [], unverified: [], conflict: [] }, orgN: vb.orgN, devSoldAgoMin: devLastSell != null ? (t - devLastSell) / 60 : null,
     };
     x.curvePct = amm[e] ? 100 : Math.min(99, Math.max(1, Math.round((100 * mc) / (418 * SOLUSD)))); x.holders = holders; { const d = devMoves.filter(m => t - m.at < 600); x.teamSoldPct = VT.soldFromPeak ? VT.soldFromPeak(d) : d.reduce((z, m) => z + (m.side === 'sell' ? m.pct : 0), 0); } x.callHint = null;
+    { const r = crowd[C.c] || null, fresh = r && now - r.at <= VT.CROWD.validMs; x.crowd = fresh ? r : null; x.crowdOld = fresh ? null : r; }
     const base = VT.scoreCoin(x), traps = VT.tapeTraps(tr.slice(-300), now, 65, null);
     const sc = VT.adjustScore(base, x, { stealth: st, traps, rugRatio: null, devExitRecent: devLastSell != null && t - devLastSell < 600, m1Change: a.m1Change, m5Change: a.m5Change, mintBad: null, noSellRoute: false });
     mcHist.push({ t: now, v: mc }); hiSeen = Math.max(hiSeen, L?.highPrice || 0, price);
@@ -112,7 +116,7 @@ for (const C of mine) {
     let race = 0, rugFirst = 0, dbl = 0;
     for (let j = e2 + 1; j < hi; j++) { const p = q[j] / b[j], m = p / p0; if (m > mx) mx = m; if (p >= h || ts[j] - hT > 60) { h = p; hT = ts[j]; } if (!crash && ts[j] <= t + 14400 && p <= h * 0.4) { crash = ts[j] - t; if (!dbl) rugFirst = 1; } if (ts[j] <= t + 14400) { if (!race) race = m >= 2 ? 1 : m <= 0.5 ? -1 : 0; if (m >= 2) dbl = 1; } }
     const mult = d => { if (t + d > END) return null; const z = S.at(lo, hi, t + d); return +((q[z] / b[z]) / p0).toFixed(3); }, z4 = S.at(lo, hi, t + 14400), alive4 = t + 14400 > END ? null : ts[z4] >= t + 14400 - 900 ? 1 : 0;
-    rows.push({ odds: sc.odds?.pct ?? null, m2: v2.mode, k2: v2.kind, facts: v.facts.join(" | "), s, race, rugFirst, dbl, x1: mult(60), x3: mult(180), x30: mult(1800), h1: mult(3600), h4: mult(14400), alive4, move: +move.toFixed(1), mc: Math.round(mc), mode: v.mode, kind: v.kind || null, title: v.title, why: v.why, state: a.state, grade: sc.grade, risk: sc.risk, demand: sc.demand, entry: sc.entry, hard: sc.hard, because: sc.because,
+    rows.push({ odds: sc.odds?.pct ?? null, kb: x.crowd?.share ?? null, ku: x.crowd?.usual ?? null, strangers: x.crowd?.strangers ?? null, m2: v2.mode, k2: v2.kind, facts: v.facts.join(" | "), s, race, rugFirst, dbl, x1: mult(60), x3: mult(180), x30: mult(1800), h1: mult(3600), h4: mult(14400), alive4, move: +move.toFixed(1), mc: Math.round(mc), mode: v.mode, kind: v.kind || null, title: v.title, why: v.why, state: a.state, grade: sc.grade, risk: sc.risk, demand: sc.demand, entry: sc.entry, hard: sc.hard, because: sc.because,
       share: a.share, m1: a.m1Change, m5: a.m5Change, bag: +x.insiderHold.toFixed(1), dev: +devPct.toFixed(2), sold: +x.teamSoldPct.toFixed(2), top10: +x.top10.toFixed(1), ret70: x.retention, floor: st?.floor?.mult ?? null, over: x.profitShare, buyers: vb.buyers, dd: vin.drawdownPct, top1: traps?.top1?.share ?? null, clone: !!traps?.clone, holders, curvePct, mx: +mx.toFixed(2), crash: Math.round(crash), hold10: +hold10.toFixed(3), org: x.orgShare, orgN: x.orgN, bot: x.botShare, botT: x.botTrades, flip: all5 > 0 ? +(flip / all5).toFixed(3) : null, launchN: x.launchBuyers, bund: x.bundlerPct, snip: x.sniperPct, total: sc.total, stealth: sc.stealthPct, volMc: +x.volMc.toFixed(2), v5: Math.round(x.vol5mUsd), age: +x.ageMin.toFixed(1), mig: x.migrated, growth: x.holderGrowth, coord: !!ex.coordinated, absorbed: !!sc.absorbedExit, exPct: ex.pct, exW: ex.wallets, devSelling: x.devSellingNow, devSoldAgo: x.devSoldAgoMin, bw: vin.buyWallets, leg: vin.secondLeg, zero: vin.zeroSell, split: !!vin.splitSpoof, wash: vin.lowFeeWash, fees: x.feesSol, hold: !!sc.holding, caution: vin.caution, ...r,
       checks: Object.fromEntries(sc.checks.map(z => [z.key, z.status === 'na' ? null : z.pts])) });
   }

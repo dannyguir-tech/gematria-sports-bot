@@ -162,7 +162,7 @@ test('grade and data confidence follow the same rules as the verdict', () => {
 
 test('the test’s numbers under each verdict', () => {
   for (const [k, t] of Object.entries(V.TESTED)) { assert.ok(t.n > 0 && t.crash > 0 && t.crash <= 100 && t.dbl > 0 && t.x10 > 0 && Number.isFinite(t.ev), k); assert.match(V.testedLine(k), new RegExp('^Test on ' + t.n.toLocaleString('en-US') + ' pump\\.fun coins')); }
-  assert.match(V.testedLine('team'), /97% crashed \(half of them within 6 min\), 24% doubled before they halved, 1 in 127 went 10×, average trade −50% after costs\.$/);
+  assert.match(V.testedLine('team'), /96% crashed \(half of them within 6 min\), 25% doubled before they halved, 1 in 112 went 10×, 1 trade in 2 lost half or more, average trade −48% after costs\.$/);
   assert.doesNotMatch(V.testedLine('low'), /half of them/); assert.equal(V.testedLine('data'), ''); assert.equal(V.testedLine(null), '');
 });
 

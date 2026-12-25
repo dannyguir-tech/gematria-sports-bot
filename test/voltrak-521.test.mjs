@@ -100,5 +100,5 @@ test('one version everywhere: the header name, the header version and the in-scr
   assert.deepEqual([...page.matchAll(/'[^'\n]*\b\d\.\d\.\d\b[^'\n]*'/g)].map(m => m[0]).filter(t => /VOLTRAK|Paper trades/i.test(t)), []);
   // the pump.fun pages are matched, and the rules version saved with graded calls is the running one
   assert.match(src, /^\/\/ @match\s+https:\/\/pump\.fun\/\*$/m); assert.match(src, /^\/\/ @grant\s+GM_addStyle$/m);
-  assert.equal(V.RULES_NAME, '5.3.0'); assert.equal(V.RULES_VER, 5.3);
+  assert.equal(V.RULES_NAME, '5.4.0'); assert.equal(V.RULES_VER, 5.4);
 });

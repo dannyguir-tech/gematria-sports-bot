@@ -201,7 +201,7 @@ test('a Bonk or Stonk.fun call keeps its records: its GMGN tab works for the cal
   // The page: one rule for "a background tab with no job", used by everything that reads data or saves records.
   assert.ok(src.includes('const idle=()=>document.hidden&&!isReceiver&&!onCall;'));
   assert.equal(src.split('document.hidden&&!isReceiver').length - 1, 1, 'no place decides this on its own any more');
-  assert.equal(src.split('idle()').length - 1, 7, 'GMGN data, sell check, DEX data, saved verdict, trades (both sources), bot count');
+  assert.equal(src.split('idle()').length - 1, 8, 'GMGN data, sell check, DEX data, saved verdict, trades (both sources), bot count, who is buying');
   assert.ok(src.includes("onCall=!isReceiver&&!!current&&VTCore.callDuty(SITE,wantSite(),current,callFor(current),Date.now());"));
   assert.ok(src.includes("if(!COIN||!(isReceiver||onCall)||!live?.mint)return;"), 'bot stats at 60 s and 120 s are recorded by that tab too');
   assert.ok(src.includes("visible=!document.hidden||onCall;"), 'and the price of the coin keeps being read');

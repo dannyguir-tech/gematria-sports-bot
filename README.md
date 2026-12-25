@@ -42,7 +42,28 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 `voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (95 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the test behind them: §19.
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (104 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the tests behind them: §19 and §20.
+
+### 5.4.0
+
+**Why:** the question was which winners to copy, daily and steady ones, "without getting dumped on". 60 days of real pump.fun trades were replayed with a pretend copier behind every wallet. No copy system holds up (`research/copy-test/README.md`), but one sign tells where a buyer gets dumped on. That sign is now in the script.
+
+**New: 🟡 "DUMP RISK — mostly strangers are buying"**
+- When a coin page opens, the script looks at who bought in the last 5 minutes and how many of those wallets it has already seen buying on two or more of your other coins. Far fewer than usual (under 60% of your usual share) turns a blue bar yellow.
+- In the test 1 in 4 of these trades lost half or more. On the coins that stay blue it was 1 in 16. It happened at least twice as often in every one of the six periods tested.
+- It counts wallets this browser saw buying on **two or more** other coins. It learns by itself and needs about 20 coin pages first. Until then the new row "Known buyers" says "learning, 7 of 20 coins" and nothing else changes. The list of wallets stays in your browser.
+- It protects against the big loss. It does not find winners: the average trade is the same.
+- The same sign now counts in the crash odds, and it is the first reason shown while you are in the coin.
+
+**Corrected: the Scan tab's alert is worse than I had said.** 5.3.0 said −6.5% per trade on 10,179 alerts. That test had left out every coin that died before its 150th trade. With them, on five periods: 20,754 alerts, **−12% per trade**, 29% won. The card, the settings and the Telegram text say so now.
+
+**Winner wallets no longer set off an alert.** In the test 9 alerts in 10 had two or more of them, and coins with them lost 10 to 12% per trade. They are still shown, as a plain note.
+
+**The 5.3 rules held up on three periods they had never seen** (4,265 more coins): one-team coins −44% per trade, blue ones −7%, and the crash odds were right (of the coins said to crash 84% of the time, 88% did). The line under each verdict now uses all 8,553 coins and also says how often a trade lost half or more.
+
+- New report table "Known buyers at the call, against your usual" and two CSV columns (`x49_known_buyers`, `x49_known_buyers_usual`).
+- Your verdict record starts again at zero, as with every rule change. Older records stay in their own table.
+- Not tested on Bonk or Stonk.fun coins, nor on the real websites.
 
 ### 5.3.1
 
@@ -85,7 +106,7 @@ Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (95
 
 **Two more things checked on the same trade data (24,256 coins)**
 - **The paper bot's rules**: 677 buys, −6.3% per trade on average, 36% won. Better than random coins (−14%), still losing. Hosting the bot with these rules is not recommended.
-- **The Scan tab's alert**: 10,179 alerts, −6.5% per trade on average, 34% won.
+- **The Scan tab's alert**: 10,179 alerts, −6.5% per trade on average, 34% won. (Too good: see 5.4.0. The right number is −12%.)
 
 **Who counts as the team (fixed after an independent review, before release)**
 - A launchpad's curve, a pool, a token lock and the burn address are programs, not a side wallet of the dev. With a Helius key they could turn a clean Bonk coin red ("one team holds 70%").

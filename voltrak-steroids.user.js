@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         VolTrak Steroids 5.3.1
+// @name         VolTrak Steroids 5.4.0
 // @namespace    voltrak-alert
-// @version      5.3.1
-// @description  VolTrak calls from Discord open on pump.fun (or GMGN) with a live panel: GMGN holder data and trades (read-only), rug checks (dev, dev team, rat/insider tags, mint traps, top 10, launch block, funder), crash odds, team-selling alerts, a verdict bar (rules 5.3: tested on 4,288 pump.fun coins; it flags coins held by one team and the odds of a crash, it does not pick winners) on top of the 4.3 baseline grade, Telegram pings, market-wide pump.fun activity, call backtest, and a coin monitor for GMGN and Photon lists. Hide it to a corner with Alt+V. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
+// @version      5.4.0
+// @description  VolTrak calls from Discord open on pump.fun (or GMGN) with a live panel: GMGN holder data and trades (read-only), rug checks (dev, dev team, rat/insider tags, mint traps, top 10, launch block, funder), crash odds, team-selling alerts, a verdict bar (rules 5.4: tested on 8,553 pump.fun coins; it flags coins held by one team, coins that mostly strangers are buying and the odds of a crash, it does not pick winners) on top of the 4.3 baseline grade, Telegram pings, market-wide pump.fun activity, call backtest, and a coin monitor for GMGN and Photon lists. Hide it to a corner with Alt+V. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
 // @match        https://discord.com/*
 // @match        https://gmgn.ai/*
 // @match        https://pump.fun/*
@@ -35,8 +35,8 @@
 /* CORE START — pure functions, also used by offline regression tests. */
 const VTCore = (() => {
   'use strict';
-  const RULES_VER = 5.3, RULES_NAME = '5.3.0'; // version of adjustScore + verdict; the number is saved with every graded call so records never mix rule sets
-  // Limits of the 5.3 rules (see adjustScore): percent of supply, dollars, minutes and percent odds.
+  const RULES_VER = 5.4, RULES_NAME = '5.4.0'; // version of adjustScore + verdict; the number is saved with every graded call so records never mix rule sets
+  // Limits of the 5.3 / 5.4 rules (see adjustScore): percent of supply, dollars, minutes and percent odds.
   const RISK = Object.freeze({team: 50, left: 5, perHolder: 1500, hintMc: 100000, hintMaxAge: 240, high: 75, low: 30, minVol5m: 5000, minMc: 10000, costHigh: 10, costBroken: 45});
   const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, TRADE_CAP = 300;
   const number = v => v === null || v === undefined || v === '' ? null : Number.isFinite(+v) ? +v : null;
@@ -446,10 +446,11 @@ const VTCore = (() => {
     ['Dev launches', c => c.gm?.launches ?? null, [10, 50], ''],
     ['Volume / MC (1h) at the call', c => c.gm?.volMc ?? null, [3, 10], '×'],
     ['Smart money at the call', c => c.gm?.smart ?? null, [1, 3], ''],
-    ['Verdict at the call (current rules)', c => c.gm?.x49?.rulesVer === RULES_VER ? ({clear: 0, low: 0, crash: 1, quiet: 2, data: 2, cost: 2, trap: 3, team: 3})[c.gm.x49.kind] ?? null : null, [1, 2, 3], 'verdict', 1],
+    ['Verdict at the call (current rules)', c => c.gm?.x49?.rulesVer === RULES_VER ? ({clear: 0, low: 0, crash: 1, strangers: 1, quiet: 2, data: 2, cost: 2, trap: 3, team: 3})[c.gm.x49.kind] ?? null : null, [1, 2, 3], 'verdict', 1],
     ['Crash odds at the call', c => c.gm?.x49?.odds ?? null, [30, 50, 75], '%', 1],
     ['Dev side at the call', c => c.gm?.x49?.team ?? null, [5, 20, 50], '%', 1],
-    ['Verdict at the call (older rule sets, mixed)', c => c.gm?.x49 && c.gm.x49.rulesVer !== RULES_VER ? ({buy: 0, wait: 1, avoid: 2, dump: 3})[c.gm.x49.verdict] ?? null : null, [1, 2, 3], 'verdict52'],
+    ['Known buyers at the call, against your usual', c => c.gm?.x49?.crowdUsual > 0 && c.gm.x49.crowd != null ? c.gm.x49.crowd / c.gm.x49.crowdUsual : null, [0.6, 1.2], '×', 1],
+    ['Verdict at the call (older rule sets, mixed)', c => c.gm?.x49 && c.gm.x49.rulesVer !== RULES_VER ? ({buy: 0, clear: 0, wait: 1, avoid: 2, dump: 3})[c.gm.x49.verdict] ?? null : null, [1, 2, 3], 'verdict52'],
     ['Holding bundle at the call (rules before 5.3)', c => c.gm?.x49?.holding == null ? null : +c.gm.x49.holding, [1], 'bool'],
     ['Untagged stealth bundles at the call', c => c.gm?.x49?.stealth ?? null, [3, 10], '%'],
     ['Smart money holding minus dumping', c => c.gm?.x49?.smartNet ?? null, [0, 1], ''],
@@ -463,8 +464,8 @@ const VTCore = (() => {
     if (unit === 'grade') return v < 1 ? 'clean' : v < 2 ? 'risky' : 'avoid';
     if (unit === 'conf') return v < 1 ? 'high' : v < 2 ? 'medium' : 'low';
     if (unit === 'pad') return ['pump', 'bonk', 'stonk', 'other'][Math.min(3, Math.max(0, Math.round(v)))];
-    if (unit === 'verdict') return v < 1 ? 'no trap signs' : v < 2 ? 'high crash risk' : v < 3 ? 'quiet, costly or no data' : 'stay away';
-    if (unit === 'verdict52') return v < 1 ? 'buy' : v < 2 ? 'wait' : v < 3 ? 'avoid' : 'dump';
+    if (unit === 'verdict') return v < 1 ? 'no trap signs' : v < 2 ? 'high crash or dump risk' : v < 3 ? 'quiet, costly or no data' : 'stay away';
+    if (unit === 'verdict52') return v < 1 ? 'buy or no trap signs' : v < 2 ? 'wait' : v < 3 ? 'avoid' : 'dump';
     const i = cuts.findIndex(x => v < x);
     if (i === 0) return unit === '' && cuts[0] === 1 ? '0' : '<' + edgeLabel(cuts[0], unit);
     if (i < 0) return '≥' + edgeLabel(cuts[cuts.length - 1], unit);
@@ -1367,13 +1368,50 @@ const VTCore = (() => {
   // leaves a coin "worth" $400K with 100 holders. From $1,500 per holder up, 96% of the coins were held by one team, and this
   // catches 84% of such coins. Returns that figure, or null when it is not suspicious.
   const teamHint = (mc, holders, ageMin = null) => mc >= RISK.hintMc && holders > 0 && !(ageMin > RISK.hintMaxAge) && mc / holders >= RISK.perHolder ? mc / holders : null;
-  // The six crash signs. pts = what each adds to the log-odds; an unknown one counts as the average coin (avg).
+  // ---- Who is buying? (5.4) ----
+  // Known = a wallet this browser has already seen buying on two or more other coins. That says nothing about how good the
+  // wallet is. It tells people and bots who trade coin after coin from wallets nobody has seen before, often a coin's own team.
+  // In the test (six periods, 8,553 calls, the browser learning by itself) this was the one sign that told apart the coins
+  // where a buyer gets dumped on: where the bar would be blue, but mostly strangers were buying, 1 trade in 4 lost half or
+  // more, else 1 in 16, and at least twice as many in each period. It works for somebody who opens 25 coins a day as well as for
+  // 1,000. It does not find better coins: the average trade was the same (docs/voltrak-roadmap.md, section 20). One reading per
+  // coin, when its page has its trades; it counts for 10 minutes, as later it told little. Usual = the middle of the last 30
+  // pages, because the share of known wallets grows as it learns.
+  const CROWD = Object.freeze({buyers: 10, pages: 20, low: 0.6, pts: 0.9, validMs: 600000, windowMs: 330000, trades: 200, keepPages: 30, keepOnce: 8000, keepKnown: 6000, keepCoins: 500, key: 8});
+  const crowdKey = w => String(w ?? '').slice(0, CROWD.key).padEnd(CROWD.key, '.');
+  const crowdSplit = t => { const out = [], v = typeof t === 'string' ? t : ''; for (let i = 0; i + CROWD.key <= v.length; i += CROWD.key) out.push(v.slice(i, i + CROWD.key)); return out; };
+  // Different launchpads draw different crowds: what is usual is kept apart by the ending of the coin's address.
+  const crowdKind = mint => /pump$/.test(mint) ? 'pump' : /bonk$/.test(mint) ? 'bonk' : 'other';
+  // Everyone who bought in the last 200 trades, at most 5.5 minutes back.
+  const crowdBuyers = (trades, now) => [...new Set((trades || []).filter(t => t?.wallet && now - t.at <= CROWD.windowMs).sort((a, b) => a.at - b.at).slice(-CROWD.trades).filter(t => t.side === 'buy').map(t => crowdKey(t.wallet)))];
+  // strangers: true / false, or null while there are too few buyers or too few pages to say what is usual.
+  function crowdRead(c) {
+    if (!Array.isArray(c) || !(c[3] > 0)) return null;
+    const share = 100 * c[2] / c[3], usual = c[4] ?? null;
+    return {at: c[1], known: c[2], n: c[3], share, usual, pages: c[5] || 0, strangers: usual > 0 ? share < CROWD.low * usual : null};
+  }
+  const crowdStored = (mem, mint) => crowdRead(mem?.v === 1 && Array.isArray(mem.coins) ? mem.coins.find(c => c?.[0] === crowdKey(mint)) : null);
+  // Reads a coin's buyers against the memory, then adds them to it. A coin counts once: asked again, it returns the first reading.
+  function crowdLook(mem, mint, buyers, now) {
+    const m = mem?.v === 1 && Array.isArray(mem.coins) ? mem : {v: 1, once: '', known: '', shares: {}, coins: []}, old = crowdStored(m, mint);
+    if (old || !(buyers?.length >= CROWD.buyers)) return {mem: m, read: old, learned: false};
+    const once = new Set(crowdSplit(m.once)), known = new Set(crowdSplit(m.known)), n = buyers.length, k = buyers.filter(w => known.has(w)).length;
+    const kind = crowdKind(mint), list = Array.isArray(m.shares?.[kind]) ? m.shares[kind] : [], usual = list.length >= CROWD.pages ? median(list) : null;
+    // Seen again: moved to the end, so that the wallets nobody has met for longest are forgotten first.
+    for (const w of buyers) { if (known.delete(w)) known.add(w); else if (once.delete(w)) known.add(w); else once.add(w); }
+    const rec = [crowdKey(mint), now, k, n, usual, list.length], cut = (set, cap) => [...set].slice(-cap).join('');
+    return {mem: {v: 1, once: cut(once, CROWD.keepOnce), known: cut(known, CROWD.keepKnown), shares: {...m.shares, [kind]: [...list, Math.round(1000 * k / n) / 10].slice(-CROWD.keepPages)}, coins: [...m.coins, rec].slice(-CROWD.keepCoins)}, read: crowdRead(rec), learned: true};
+  }
+  const crowdLine = c => (c.known ? 'Only ' + pctTxt(c.share) + ' of the last ' + c.n + ' buyers were' : 'None of the last ' + c.n + ' buyers was') + ' seen on 2 or more of your other coins (usual: ' + pctTxt(c.usual) + ')';
+  // The seven crash signs. pts = what each adds to the log-odds; an unknown one counts as the average coin (avg).
   // Logistic fit on 41,372 moments of 3,384 coins whose dev side held under half; every period was also predicted by a fit on
-  // the other two: a coin that crashed was ranked above one that did not 81-84% of the time.
+  // the other two: a coin that crashed was ranked above one that did not 81-84% of the time. On three periods it had never
+  // seen (5.4) that was 75-82%, and what it said came true: of the coins it gave 69%, 84% and 95% on average, 72%, 88% and
+  // 94% crashed. The seventh, who is buying, was fitted on those later periods.
   const CRASH_BASE = -1.32;
   function crashSigns(x) {
     const r = v => Math.round(v), age = x.ageMin ?? null, top = x.top10 ?? null, first = x.retention ?? null, buyers = x.realBuyers ?? null, vol = x.volMc ?? null;
-    const stage = x.migrated === true ? 100 : x.curvePct ?? null, ageTxt = age == null ? null : age < 1 ? 'under 1 min' : age < 90 ? r(age) + ' min' : age < 2880 ? (age / 60).toFixed(age < 600 ? 1 : 0) + ' h' : r(age / 1440) + ' d';
+    const stage = x.migrated === true ? 100 : x.curvePct ?? null, ageTxt = age == null ? null : age < 1 ? 'under 1 min' : age < 90 ? r(age) + ' min' : age < 2880 ? (age / 60).toFixed(age < 600 ? 1 : 0) + ' h' : r(age / 1440) + ' d', c = x.crowd ?? null;
     const sign = (key, label, value, pts, avg, text) => ({key, label, value, known: value != null, pts: value == null ? avg : pts, text: value == null ? '' : text});
     return [
       sign('stage', 'Stage', stage == null ? null : stage >= 100 ? 'graduated' : 'curve ' + r(stage) + '%', stage >= 100 ? 1.62 : stage >= 60 ? 1.28 : stage >= 40 ? 0.69 : 0, 0.78, stage >= 100 ? 'already graduated' : 'curve at ' + r(stage) + '%'),
@@ -1382,32 +1420,36 @@ const VTCore = (() => {
       sign('retention', 'First buyers', first == null ? null : pctTxt(first) + ' hold', first >= 70 ? 1.55 : first >= 50 ? 0.98 : first >= 30 ? 0.43 : 0, 0.39, 'first buyers still hold ' + r(first) + '%'),
       sign('buyers', 'Net buyers', buyers == null ? null : buyers + ' wallet' + (buyers === 1 ? '' : 's'), buyers >= 100 ? 0.5 : 0, 0.18, buyers + ' net buyers in 5 min'),
       sign('volmc', 'Volume / MC', vol == null ? null : vol.toFixed(1) + '×', vol >= 6 ? -0.97 : 0, -0.08, 'traded ' + r(vol) + '× its value in an hour'),
+      sign('crowd', 'Known buyers', c?.strangers == null ? null : pctTxt(c.share) + ' of ' + c.n + ' · usual ' + pctTxt(c.usual), c?.strangers ? CROWD.pts : 0, 0, 'mostly strangers are buying'),
     ];
   }
   // Chance in percent that the price falls 60%+ within one minute in the next 4 hours. Stage, age and top 10 must be known.
+  // dump: mostly strangers are buying a coin the other signs put between 30% and 75%. Under 30% the sign told nothing (1 of 55
+  // trades lost half); from 75% the bar is yellow anyway and strangers made little difference.
   function crashOdds(x, signs = crashSigns(x)) {
     if (signs.slice(0, 3).some(s => !s.known)) return null;
-    const pct = Math.round(100 / (1 + Math.exp(-signs.reduce((t, s) => t + s.pts, CRASH_BASE)))), pick = (keep, dir) => signs.filter(s => s.known && keep(s.pts)).sort((a, b) => dir * (b.pts - a.pts)).map(s => s.text);
-    return {pct, high: pct >= RISK.high, low: pct < RISK.low, up: pick(v => v >= 0.4, 1), down: pick(v => v < 0, -1)};
+    const chance = list => Math.round(100 / (1 + Math.exp(-list.reduce((t, s) => t + s.pts, CRASH_BASE)))), pct = chance(signs), without = chance(signs.filter(s => s.key !== 'crowd')), pick = (keep, dir) => signs.filter(s => s.known && keep(s.pts)).sort((a, b) => dir * (b.pts - a.pts)).map(s => s.text);
+    return {pct, high: pct >= RISK.high, low: pct < RISK.low, dump: x.crowd?.strangers === true && without >= RISK.low && without < RISK.high, up: pick(v => v >= 0.4, 1), down: pick(v => v < 0, -1)};
   }
   // What the test showed for each verdict over the next 4 hours, judged at the moment of the call (quiet: when the coin first
   // went quiet): coins, percent that crashed, minutes until half of those crashes had happened, percent that doubled before
-  // they halved, percent that went 10x, average trade after costs in percent.
+  // they halved, percent that went 10x, percent of trades that lost half or more, average trade after costs in percent.
   const TESTED = Object.freeze({
-    team: {n: 886, crash: 97, fast: 6, dbl: 24, x10: 0.79, ev: -50},
-    crash: {n: 1309, crash: 90, fast: 5, dbl: 36, x10: 2.8, ev: -9},
-    clear: {n: 1801, crash: 55, fast: 3, dbl: 29, x10: 4.4, ev: -8},
-    low: {n: 225, crash: 20, fast: 10, dbl: 25, x10: 6.2, ev: -7},
-    quiet: {n: 3423, crash: 11, fast: 8, dbl: 14, x10: 2.4, ev: -11},
+    team: {n: 1344, crash: 96, fast: 6, dbl: 25, x10: 0.89, half: 49, ev: -48},
+    strangers: {n: 463, crash: 82, fast: 4, dbl: 35, x10: 3.0, half: 24.4, ev: -7},
+    crash: {n: 2724, crash: 91, fast: 5, dbl: 36, x10: 3.1, half: 16.6, ev: -9},
+    clear: {n: 3491, crash: 51, fast: 4, dbl: 28, x10: 4.0, half: 6.7, ev: -7},
+    low: {n: 421, crash: 22, fast: 7, dbl: 26, x10: 5.2, half: 2.1, ev: -7},
+    quiet: {n: 7201, crash: 12, fast: 8, dbl: 14, x10: 2.2, half: 3.1, ev: -11},
   });
   function testedLine(kind) {
     const t = TESTED[kind];
     if (!t) return '';
     return 'Test on ' + t.n.toLocaleString('en-US') + ' pump.fun coins like this, next 4 hours: ' + t.crash + '% crashed' + (t.crash >= 40 ? ' (half of them within ' + t.fast + ' min)' : '') + ', ' + t.dbl + '% doubled before they halved, 1 in '
-      + Math.round(100 / t.x10) + ' went 10×, average trade ' + (t.ev >= 0 ? '+' : '−') + Math.abs(t.ev) + '% after costs.';
+      + Math.round(100 / t.x10) + ' went 10×, 1 trade in ' + Math.round(100 / t.half) + ' lost half or more, average trade ' + (t.ev >= 0 ? '+' : '−') + Math.abs(t.ev) + '% after costs.';
   }
-  // The checks shown on the panel, the red reasons and the grade. AVOID = red. RISKY = crash odds of 75%+, hardly any trading or a
-  // costly exit.
+  // The checks shown on the panel, the red reasons and the grade. AVOID = red. RISKY = crash odds of 75%+, hardly any trading,
+  // mostly strangers buying or a costly exit.
   // PARTIAL = the dev side or a core crash sign is unknown. CLEAN = none of these, which is not a buy signal.
   function adjustScore(base, x, ctx = {}) {
     const p = pctTxt, was = key => base.checks.find(k => k.key === key) || null, st = ctx.stealth || null, stPct = st?.stealthPct || 0, tr = ctx.traps || null, checks = [];
@@ -1427,7 +1469,18 @@ const VTCore = (() => {
     if (ctx.mintBad?.length) put('trap', 'mint', 'Mint settings', ctx.mintBad.join(', '), 'fail', 'tokens can be frozen, minted or blocked');
     if (ctx.noSellRoute) put('trap', 'route', 'Sell route', 'none', 'fail', 'Jupiter finds a way to buy but not to sell');
     // Crash signs
-    for (const s of signs) put('crash', s.key, s.label, s.value, s.pts >= 0.4 ? 'warn' : s.pts < 0 ? 'pass' : 'info', !s.known ? '' : s.pts > 0 ? 'raises the crash odds' : s.pts < 0 ? 'lowers the crash odds' : 'does not move the crash odds', s.known ? s.pts : 0);
+    for (const s of signs) {
+      const effect = !s.known ? '' : s.pts > 0 ? 'raises the crash odds' : s.pts < 0 ? 'lowers the crash odds' : 'does not move the crash odds';
+      // Known buyers is shown before it can judge: while the browser learns, and once the reading is too old to count.
+      if (s.key === 'crowd') {
+        const c = x.crowd || x.crowdOld || null, learning = !!x.crowd && c.usual == null;
+        put('crash', s.key, s.label, s.value ?? (c ? pctTxt(c.share) + ' of ' + c.n + (c.usual != null ? ' · usual ' + pctTxt(c.usual) : learning ? ' · learning, ' + Math.min(c.pages + 1, CROWD.pages) + ' of ' + CROWD.pages + ' coins' : '') : null), s.pts >= 0.4 ? 'warn' : 'info',
+          'buyers of the last 5 min that this browser saw buying on 2 or more other coins. Under 60% of what is usual: mostly strangers, the sign for getting dumped on. ' + (effect || (!c ? 'Needs 10 buyers' : learning ? 'Needs ' + CROWD.pages + ' coin pages of this launchpad first'
+            : c.usual == null ? 'Read while this browser was still learning; a coin keeps its first reading' : c.usual === 0 ? 'On most of your coins nobody was known yet, so there is nothing to compare with' : 'Read more than 10 min ago, so it no longer counts')), s.known ? s.pts : 0);
+        continue;
+      }
+      put('crash', s.key, s.label, s.value, s.pts >= 0.4 ? 'warn' : s.pts < 0 ? 'pass' : 'info', effect, s.known ? s.pts : 0);
+    }
     // Your cost
     const thin = cost == null && x.migrated && x.liquidity > 0 && x.liquidity < 12000;
     put('cost', 'exitcost', 'Round trip', cost != null ? '−' + p(cost) : thin ? 'thin pool ' + usdTxt(x.liquidity) : null, cost >= RISK.costBroken ? 'fail' : cost >= RISK.costHigh || thin ? 'warn' : 'pass', 'buy then sell at your size (Jupiter quote: fees and price impact)');
@@ -1449,17 +1502,17 @@ const VTCore = (() => {
     if (tape) put('info', 'tape', 'Last minute', tape, 'info', 'patterns in the latest trades');
     if (x.feesSol != null || x.dexPaid != null || x.dexBoosts > 0) put('info', 'fees', 'Fees paid', [x.feesSol == null ? null : (x.feesSol >= 10 ? x.feesSol.toFixed(1) : x.feesSol.toFixed(2)) + ' SOL', x.dexPaid ? 'DEX paid' : null, x.dexBoosts > 0 ? 'boost ' + x.dexBoosts : null].filter(Boolean).join(' · ') || 'none', 'info', 'SOL fees (validator priority, Jito tips, protocol) and DEX Screener spend');
     info('overhang'); info('move', undefined, 'price move since the alert');
-    const missing = [...(team == null && !hint ? ['dev side'] : []), ...signs.slice(0, 3).filter(s => !s.known).map(s => s.label.toLowerCase()), ...(quiet ? [] : [x.vol5mUsd == null ? '5 min volume' : null, x.mc == null ? 'market cap' : null].filter(Boolean))], costly = cost >= RISK.costHigh || thin;
-    const grade = hard.length ? 'AVOID' : odds?.high || quiet ? 'RISKY' : missing.length || conflict.length ? 'PARTIAL' : costly ? 'RISKY' : 'CLEAN';
-    const c = x.conf || {}, unknown = signs.slice(3).filter(s => !s.known).map(s => s.label.toLowerCase()), reasons = [...missing.map(k => 'no ' + k + ' data'), ...conflict, ...(c.stale || []), ...(c.unverified || []), ...unknown.map(k => 'no ' + k + ' data')];
+    const missing = [...(team == null && !hint ? ['dev side'] : []), ...signs.slice(0, 3).filter(s => !s.known).map(s => s.label.toLowerCase()), ...(quiet ? [] : [x.vol5mUsd == null ? '5 min volume' : null, x.mc == null ? 'market cap' : null].filter(Boolean))], costly = cost >= RISK.costHigh || thin, strangers = odds?.dump === true;
+    const grade = hard.length ? 'AVOID' : odds?.high || strangers || quiet ? 'RISKY' : missing.length || conflict.length ? 'PARTIAL' : costly ? 'RISKY' : 'CLEAN';
+    const c = x.conf || {}, unknown = signs.slice(3).filter(s => !s.known && s.key !== 'crowd').map(s => s.label.toLowerCase()), reasons = [...missing.map(k => 'no ' + k + ' data'), ...conflict, ...(c.stale || []), ...(c.unverified || []), ...unknown.map(k => 'no ' + k + ' data')];
     const level = missing.length || conflict.length ? 'low' : reasons.length ? 'medium' : 'high';
     return {...base, rules: RULES_NAME, baseGrade: base.grade, risk: null, demand: null, entry: null, score: null, checks, hard, missing, conflict, grade, code: {CLEAN: 0, RISKY: 1, AVOID: 2}[grade] ?? null, confidence: {level, reasons},
-      because: hard.length || quiet ? null : odds?.high ? 'crash' : grade === 'RISKY' ? 'exitcost' : null, team, teamSold: sold, controls, hint, perHolder, odds, quiet, cost, effBundler, total, bagFloor, stealthPct: stPct};
+      because: hard.length || quiet ? null : strangers ? 'crowd' : odds?.high ? 'crash' : grade !== 'RISKY' ? null : 'exitcost', crowd: x.crowd || null, team, teamSold: sold, controls, hint, perHolder, odds, quiet, cost, effBundler, total, bagFloor, stealthPct: stPct};
   }
   // ---- Verdict bar ----
   // dump: the team that controls the coin is selling. skip: not one of the three launchpads (a rule for buying: whoever is in
   // already gets the other verdicts). avoid: a red reason.
-  // wait: high crash odds, too quiet, not enough data, or a costly exit. clear: none of these, with the crash odds.
+  // wait: mostly strangers buying, high crash odds, too quiet, not enough data, or a costly exit. clear: none of these, with the crash odds.
   // v = the score's fields plus: badPad, selling (dev or insiders selling now), insiderPct (sold in 2 min), devSold (last 10 min),
   // move (% since the call), vol5mUsd, mc, rugRatio, ratPct, entrapPct, userOpen, userPnl. facts are shown beside the verdict
   // and are never a reason to skip.
@@ -1477,10 +1530,11 @@ const VTCore = (() => {
     if (hard.length) return out('avoid', v.controls || v.hint ? 'team' : 'trap', leave + (v.controls ? ' — one team controls this coin' : v.hint ? ' — looks controlled by one team' : ' — trap'), hard, leave);
     const raises = o?.up.length ? 'Raises it: ' + o.up.slice(0, 3).join(', ') : null, lowers = o?.down.length ? 'Lowers it: ' + o.down.slice(0, 2).join(', ') : null, risk = o?.high ? 'crash' : o?.low ? 'low' : 'clear';
     // Who is in already sees the yellow reasons too: they come first, before the exit plan.
-    const open = v.quiet ? 'Hardly any trading: selling moves the price' : v.missing?.length ? 'Not known: ' + v.missing.join(', ') : v.conflict?.length ? v.conflict[0]
+    const open = v.quiet ? 'Hardly any trading: selling moves the price' : o?.dump ? 'Mostly strangers are buying: the sign for getting dumped on' : v.missing?.length ? 'Not known: ' + v.missing.join(', ') : v.conflict?.length ? v.conflict[0]
       : v.grade === 'RISKY' && !o?.high ? (v.cost != null ? 'Expensive to exit: a round trip costs ' + p(v.cost) : 'Thin pool: selling moves the price') : null;
     if (v.userOpen) return out(o?.high || open ? 'wait' : 'clear', 'hold', 'YOU ARE IN' + (o ? ' — crash odds ' + o.pct + '%' : ' — follow your exit plan'), [open, v.userPnl != null ? 'Open position ' + (v.userPnl >= 0 ? '+' : '−') + Math.abs(Math.round(v.userPnl)) + '%' : null,
       'Follow your exit plan. In a crash the price drops 60%+ within a minute, so a stop can fill far lower', raises], o ? 'CRASH ODDS ' + o.pct + '%' : 'YOU ARE IN');
+    if (o?.dump) return out('wait', 'strangers', 'DUMP RISK — mostly strangers are buying', [crowdLine(v.crowd), 'Crash odds ' + o.pct + '%'], 'DUMP RISK');
     if (o?.high) return out('wait', 'crash', 'HIGH CRASH RISK — ' + o.pct + '%', [raises, lowers], 'CRASH ODDS ' + o.pct + '%');
     if (v.quiet) return out('wait', 'quiet', 'TOO QUIET — hardly any trading', [v.mc != null && v.mc < RISK.minMc ? 'Market cap ' + usdTxt(v.mc) : null, v.vol5mUsd != null && v.vol5mUsd < RISK.minVol5m ? 'Only ' + (v.vol5mUsd > 0 ? usdTxt(v.vol5mUsd) : '$0') + ' traded in 5 min' : null], 'TOO QUIET');
     if (!o || v.missing?.length || v.conflict?.length) return out('wait', 'data', 'NOT ENOUGH DATA YET', [v.missing?.length ? 'Missing: ' + v.missing.join(', ') : null, ...(v.conflict || []), o ? 'Crash odds so far ' + o.pct + '%' : null], 'NO DATA YET');
@@ -1820,14 +1874,15 @@ const VTCore = (() => {
     return s;
   }
   const winnerHits = (store, wallets, minWins = 2) => [...new Set(wallets || [])].map(w => ({wallet: w, n: store?.[w]?.n || 0})).filter(x => x.n >= minWins).sort((a, b) => b.n - a.n);
-  // The alert gate: a coin that moves, not dumping off its peak, not led by sellers, no holder flags. In the 5.3 test its
-  // first alert came on 10,179 coins and lost 6.5% per trade on average, so the card says MOVING, not STRONG.
+  // The alert gate: a coin that moves, not dumping off its peak, not led by sellers, no holder flags. In the test its first
+  // alert came on 20,754 coins and lost 12% per trade on average, so the card says MOVING, not STRONG. (5.3 said 6.5% on 10,179
+  // coins: that test left out every coin that died before its 150th trade.) Winner wallets only add a note since 5.4: 9 alerts in
+  // 10 had two or more of them, and coins with them lost 10-12% per trade, as much as the alerts as a whole.
   function monAlertReasons(w, sig, minScore = 6) {
     const ev = w.ev || {}, r = [];
     const toxic = w.top10 > 35 || w.bundler > 30 || w.dev > 8 || w.rug >= 0.35;
     const dumping = (ev.drawdown >= 35 && !sig.leg) || (ev.buyShare != null && ev.buyShare < 50) || (ev.shortVelPct != null && ev.shortVelPct <= -8);
     if (ev.wake && ev.score >= minScore) r.push('score ' + ev.score);
-    if (sig.winners >= 2) r.push(sig.winners + ' winner wallets');
     if (sig.called) r.push('VolTrak call');
     if (sig.leg) r.push('second leg');
     if (sig.grad) r.push('graduation run');
@@ -1835,10 +1890,9 @@ const VTCore = (() => {
     if (sig.theme && ev.wake) r.push('theme ' + sig.theme);
     const strong = !toxic && !dumping && (
       (ev.wake && ev.score >= minScore && (ev.buyShare == null || ev.buyShare >= 54))
-      || (sig.winners >= 2 && ev.score >= 4)
       || (r.length >= 2 && ev.score >= Math.max(4, minScore - 1) && (ev.buyShare == null || ev.buyShare >= 53))
     );
-    return {strong, reasons: r};
+    return {strong, reasons: sig.winners >= 2 ? [...r, sig.winners + ' winner wallets'] : r};
   }
   const dayIndex = (t, tzMin = 0) => Math.floor((t - tzMin * 60000) / 86400000);
   function dayStats(trades, now, tzMin = 0) {
@@ -1852,7 +1906,7 @@ const VTCore = (() => {
   }
   return {BOT_PARAMS,BOT_FILTERS,botSafety,botDecide,botFeatures,BOT_EXITS,BOT_RUG,exitNew,exitClock,exitStep,exitLevels,mintRisk,pumpReserves,slipPlan,tapeSigma,tapeCrowd,organicShare,
     themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monAlertReasons,dayIndex,dayStats,discipline,
-    AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,RISK,teamShare,teamHint,crashSigns,crashOdds,TESTED,testedLine,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,SPAWN,callPlan,DUTY_MS,callDuty,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
+    AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,RISK,teamShare,teamHint,CROWD,crowdBuyers,crowdRead,crowdStored,crowdLook,crowdLine,crashSigns,crashOdds,TESTED,testedLine,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,SPAWN,callPlan,DUTY_MS,callDuty,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
     candles,mergeCandles,mergeCalls,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeKey,tradePage,tradeSince,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
     RUG,SYSTEM_PROGRAM,BURN_ADDRESS,NOT_HOLDERS,onCurve,soldFromPeak,devSoldNet,heldAt,heldNow,SKIP_TITLE,TIP_ACCOUNTS,txMint,rugState,rugHolding,rugTx,tradeTokens,rugTrade,rugPrune,rugCatch,rugVerify,HOLDER_GAP_MAX,holderTrust,devNowVerified,creatorCheck,creatorUsable,senderTrust,rugRanked,rugTop,rugLaunch,rugSnap,rugScan,funderOf,rugGrade,rugGradeAt,rugLine,FEATURES,gmgnParse,roleOfTags,insiderGroup,EXIT,exitStats,scoreCoin,b58decode,b58encode,pumpCreator,devFlow,WSOL_MINT};
 })();
@@ -1860,7 +1914,7 @@ const VTCore = (() => {
 // The script's own name and version, read from Tampermonkey's header when it runs there. One source, so the panel can
 // never show a different version from the one installed. The fallback is for tests and plain pages: keep it equal to @version.
 const VTS_NAME = 'VolTrak Steroids';
-const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.3.1';
+const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.4.0';
 // The small corner button that stands in for a hidden panel: 34 px, dimmed until the pointer is on it, ringed in the
 // verdict colour. It is styled through its style object only (no style sheet), so no page rule can block it.
 function vtsLauncher(onOpen) {
@@ -2239,7 +2293,7 @@ const VTMon = (() => {
       const text = 'MC ' + fmtUsd(w.mc) + (w.vol5m != null ? ' · vol 5m ' + fmtUsd(w.vol5m) : '') + (w.ev.buyShare != null ? ' · buys ' + Math.round(w.ev.buyShare) + '%' : '');
       try { GM_notification({title: '🔥 ' + name + ' · ' + why, text, timeout: 12000, onclick: () => window.open(url, '_blank')}); } catch (_) {}
       if (get('alertSound', true)) beep();
-      if (get('alertTg', true)) tgMon('🔥 ' + name + ' · ' + why + '\n' + text + '\n' + url + '\nMoving, which is not a buy signal: in a test, 10,179 such alerts lost 6.5% per trade on average.');
+      if (get('alertTg', true)) tgMon('🔥 ' + name + ' · ' + why + '\n' + text + '\n' + url + '\nMoving, which is not a buy signal: in a test, 20,754 such alerts lost 12% per trade on average.');
     }
   }
   const rpcUrl = () => { const k = String(GM_getValue('vts3.rpcKey', '') || '').trim(); return !k ? null : /^https:\/\//i.test(k) ? k : 'https://mainnet.helius-rpc.com/?api-key=' + encodeURIComponent(k); };
@@ -2434,8 +2488,8 @@ function monUI(box, opts) {
     const padLabel = {pump: 'PUMPFUN', bonk: 'BONK', stonk: 'STONK.FUN'}[w.pad];
     if (padLabel) tag(padLabel, 'ok');
     const sx = w.sig || {};
-    if (w.alert?.strong) tag('🔥 MOVING', '', 'It moves and buyers lead, enough for an alert. Not a buy signal: in a test on real pump.fun coins, 10,179 such alerts lost 6.5% per trade on average (34% won).');
-    if (sx.winners) tag('Winner wallets ×' + sx.winners, 'ok');
+    if (w.alert?.strong) tag('🔥 MOVING', '', 'It moves and buyers lead, enough for an alert. Not a buy signal: in a test on real pump.fun coins, 20,754 such alerts lost 12% per trade on average (29% won).');
+    if (sx.winners) tag('Winner wallets ×' + sx.winners, '', 'Early buyers of coins that doubled bought this one too. No plus: in a test 9 alerts in 10 had two or more of them, and coins with them lost 10 to 12% per trade.');
     if (sx.called) tag('VolTrak call', 'ok');
     if (sx.leg) tag('2nd leg', 'ok');
     if (sx.holders) tag('Holders +' + sx.holders + '/min', 'ok');
@@ -3330,7 +3384,7 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
     <label class="check"><span><b>GeckoTerminal fallback trades</b><small>Used when GMGN’s live feed is quiet</small></span><input type="checkbox" data-vts="trades"></label>
     <label class="check"><span><b>Voice alert on Discord</b><small>Speaks the token name when a call arrives</small></span><input type="checkbox" data-vts="sound"></label>
     <label class="check"><span><b>Alert when a call is still above its call price</b><small>Notification at +10 / +30 min. Not a buy signal; off by default</small></span><input type="checkbox" data-vts="late-alerts"></label>
-    <label class="check"><span><b>Verdict bar and 5.3 rules</b><small>Red: one team holds half of the coin, a trap, or selling costs almost half. Yellow: high crash odds, hardly any trading, too little data or a costly exit. Blue: none of these, which is not a buy signal. Built on a test with 4,288 pump.fun coins. Off = plain 4.3 baseline grade</small></span><input type="checkbox" data-vts="vx-on"></label>
+    <label class="check"><span><b>Verdict bar and 5.4 rules</b><small>Red: one team holds half of the coin, a trap, or selling costs almost half. Yellow: high crash odds, hardly any trading, too little data, mostly strangers buying or a costly exit. Blue: none of these, which is not a buy signal. Built on tests with 8,553 pump.fun coins. Off = plain 4.3 baseline grade</small></span><input type="checkbox" data-vts="vx-on"></label>
     <label class="check"><span><b>Impulse shield</b><small>A banner while the verdict is red</small></span><input type="checkbox" data-vts="shield-on"></label>
     <label class="check"><span><b>Voice briefing</b><small>Speaks the verdict once per coin when the checks are in</small></span><input type="checkbox" data-vts="briefing-on"></label>
     <label class="check"><span><b>Link guard</b><small>Asks before a coin’s own website opens (wallet drainers)</small></span><input type="checkbox" data-vts="guard-on"></label>
@@ -3343,10 +3397,10 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
     <label class="check"><span><b>Coin tools</b><small>Under the verdict bar: bot rules, mint check, can-I-sell, slippage + priority fee, organic volume, exit coach, daily limits</small></span><input type="checkbox" data-vts="tools-on"></label>
     <label class="check"><span><b>Exit coach on Telegram</b><small>“Sell half / sell all” from your exit rules, also on Telegram</small></span><input type="checkbox" data-vts="coach-tg"></label>
     <label class="check"><span><b>Keep scanning when the tab is hidden</b><small>The monitor keeps reading GMGN / Photon lists in a background tab</small></span><input type="checkbox" data-vts="bg-on"></label>
-    <label class="check"><span><b>Monitor alerts</b><small>Desktop notification when a coin starts to move (monitor score, winner wallets, VolTrak call, second leg, graduation run, holders fast, hot theme). Not a buy signal: 10,179 such alerts in a test lost 6.5% per trade on average. Once per coin per 30 min, 20 an hour at most</small></span><input type="checkbox" data-vts="alert-on"></label>
+    <label class="check"><span><b>Monitor alerts</b><small>Desktop notification when a coin starts to move (monitor score, VolTrak call, second leg, graduation run, holders fast, hot theme). Not a buy signal: 20,754 such alerts in a test lost 12% per trade on average. Once per coin per 30 min, 20 an hour at most</small></span><input type="checkbox" data-vts="alert-on"></label>
     <label class="check"><span><b>Alert sound</b><small>A short beep with each alert</small></span><input type="checkbox" data-vts="alert-sound"></label>
     <label class="check"><span><b>Alerts on Telegram</b><small>Uses the Telegram bot set up below</small></span><input type="checkbox" data-vts="alert-tg"></label>
-    <label class="check"><span><b>Winner wallets</b><small>Learns early buyers of coins that doubled, then looks for them on new coins. Uses Helius credits (capped per hour below)</small></span><input type="checkbox" data-vts="win-on"></label>
+    <label class="check"><span><b>Winner wallets</b><small>Learns early buyers of coins that doubled, then looks for them on new coins. In a test this did not find better coins, so it no longer sets off alerts. Uses Helius credits (capped per hour below): switch it off to save them</small></span><input type="checkbox" data-vts="win-on"></label>
     <label class="check"><span><b>Browser paper trader</b><small>Paper trades the coins that set off a monitor alert, with the bot’s exits while a GMGN or Photon tab is open. No real money</small></span><input type="checkbox" data-vts="paper-on"></label>
   </div>
   <div class="grid2 field"><label><span class="lbl">Alert: minimum score</span><input data-vts="alert-score" type="number" min="1" max="10" step="1"></label><label><span class="lbl">Helius calls/hour</span><input data-vts="win-cap" type="number" min="0" step="10"></label></div>
@@ -3444,6 +3498,20 @@ function start() {
   // for that site, so for the first 3 minutes of the call this tab keeps the call's records itself (bot stats at
   // 60 s and 120 s, the saved verdict, the Telegram update), in front or not. onCall is set once a second in tick().
   const idle=()=>document.hidden&&!isReceiver&&!onCall;
+  // Who is buying (5.4): one reading per coin, once the page has its trade history (GMGN's list). The wallets it learns stay
+  // in this browser: 8 letters of each address, no amounts, no names. A coin opened again keeps its first reading.
+  let crowdS={mint:null,read:null};
+  function crowdNow(now){
+    if(!current)return null;
+    if(crowdS.mint!==current)crowdS={mint:current,read:VTCore.crowdStored(get('crowd',null),current)};
+    if(crowdS.read||!live||live.mint!==current||!live.first||idle())return crowdS.read;
+    // History first: GMGN's list (both sites), else pump.fun's own rounds of up to 200 trades, else 5.5 minutes of listening.
+    // A pump.fun tab asks for no trades in the background: once you look at it, the new ones have to be in first.
+    if(live.fill?.busy||PUMP&&now-live.at>15000||!(live.fill?.pages||PUMP||live.first<=now-VTCore.CROWD.windowMs))return null;
+    const buyers=VTCore.crowdBuyers(live.trades,now);if(buyers.length<VTCore.CROWD.buyers)return null;
+    const r=VTCore.crowdLook(get('crowd',null),current,buyers,now);if(r.learned)set('crowd',r.mem);
+    crowdS.read=r.read;return r.read;
+  }
   let flow=null, flowError='', flowing=false, lastFlow=0, flowPause=0, gtPools={};
   let live=null;
   let myWallet=String(get('myWallet','')||'').trim();
@@ -4790,7 +4858,7 @@ function start() {
     $('vx-tele').replaceChildren(tele('Fees',feeStr),tele('Floor',st?.floor?.mc?usd(st.floor.mc)+(st.floor.mult?' ('+st.floor.mult.toFixed(1)+'×)':''):'—'),tele('Top 1m buyer',tr?.top1?Math.round(tr.top1.share)+'%':'—'),
       tele('Smart',st&&st.smart.holding+st.smart.dumping?st.smart.holding+'H · '+st.smart.dumping+'D':'—'),tele('Socials',ls.scan?.socials==null?'—':ls.scan.socials+'/3'),tele('Size cap',safe?safe+' SOL':'—'));
     // Your own scored calls once there are some, else what the test showed for this verdict.
-    const rec=v.mode==='skip'?null:get('bt.vx',null)?.[v.ruleKind];
+    const rec=v.mode==='skip'||get('bt.summary',null)?.rulesVer!==VTCore.RULES_VER?null:get('bt.vx',null)?.[v.ruleKind];
     $('vx-rec').textContent=v.mode==='scan'||v.mode==='skip'?'':[v.mode==='clear'&&v.kind!=='hold'?'Not a buy signal: nothing tested picks winners in advance.':'',rec?.n?'Your calls with this verdict: '+rec.n+', '+Math.round(rec.winRate)+'% won, '+signed(rec.ev,1)+'% average per trade'+(rec.n<30?' (too few to trust).':'.'):VTCore.testedLine(v.ruleKind)].filter(Boolean).join(' ');
     const tags=[...venueTags], d=vx.dex, tag=(t,cls,title,fn)=>{const e=node('span','tag'+(cls?' '+cls:''),t);if(title)e.title=title;if(fn){e.classList.add('click');e.onclick=fn;}tags.push(e);};
     if(v.pad==='pump')tag('PUMP.FUN ✓','ok','Verified Pumpfun launch');
@@ -4817,12 +4885,13 @@ function start() {
         x.onclick=()=>{vx.shieldOff=current;b.remove();};b.append(t,w,x);document.body.appendChild(b);}
       b.children[0].textContent='⚠ '+(v.mode==='dump'?'The team is selling':v.mode==='skip'?'Not your launchpad':v.short);b.children[1].textContent=v.why.join(' · ');
     }
-    // Spoken once the checks are in (30 s at most), at once when it is red, and once more if it turns red later.
-    const red=v.mode==='avoid'||v.mode==='dump', ready=red||v.mode==='skip'||v.mode!=='scan'&&v.kind!=='data'&&(!ls.busy&&!ls.adj.missing.length||now-live.since>=30000);
+    // Spoken once the checks and the trade history (who is buying) are in, 30 s at most; at once when it is red, and once more if
+    // it turns red later.
+    const red=v.mode==='avoid'||v.mode==='dump', ready=red||v.mode==='skip'||v.mode!=='scan'&&v.kind!=='data'&&(!ls.busy&&!live.fill?.busy&&!vx.pending&&!ls.adj.missing.length||now-live.since>=30000);
     if(get('briefingOn',true)&&!document.hidden&&(vx.said!==current?ready:red&&vx.saidRed!==current)){vx.said=current;if(red)vx.saidRed=current;
       try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance((c?.name||'Token')+'. '+v.title.replace(/\s*—\s*/g,', ')+'. '+(v.why[0]||''));u.rate=1.12;speechSynthesis.speak(u);}catch(_){}}
     // For tools on the GMGN page, as before. Nothing is handed to pump.fun's page.
-    if(GMGN)try{const pw=typeof unsafeWindow!=='undefined'?unsafeWindow:window, o={mint:current,name:c?.name||null,symbol:c?.symbol||ls.scan?.symbol||null,verdict_mode:v.mode,verdict_kind:v.kind,verdict_title:v.title,crash_odds_pct:ls.score.odds?.pct??null,dev_side_pct:ls.score.team==null?null:+ls.score.team.toFixed(1),verdict_badge:v.badge,verdict_why:v.why.join(' · '),
+    if(GMGN)try{const pw=typeof unsafeWindow!=='undefined'?unsafeWindow:window, o={mint:current,name:c?.name||null,symbol:c?.symbol||ls.scan?.symbol||null,verdict_mode:v.mode,verdict_kind:v.kind,verdict_title:v.title,crash_odds_pct:ls.score.odds?.pct??null,known_buyers_pct:ls.x?.crowd?+ls.x.crowd.share.toFixed(1):null,known_buyers_usual_pct:ls.x?.crowd?.usual??null,dev_side_pct:ls.score.team==null?null:+ls.score.team.toFixed(1),verdict_badge:v.badge,verdict_why:v.why.join(' · '),
       grade:ls.score.known?ls.score.grade:null,base_grade:ls.base.known?ls.base.grade:null,buy_share:share==null?null:Math.round(share),mc_usd:mc>0?Math.round(mc):null,stealth_pct:st?+st.stealthPct.toFixed(1):null,total_cabal_pct:ls.score.total==null?null:+ls.score.total.toFixed(1),
       fees_sol:ls.x?.feesSol!=null?+ls.x.feesSol.toFixed(3):null,smart_holding:st?.smart.holding??null,smart_dumping:st?.smart.dumping??null,floor_mc_usd:st?.floor?.mc?Math.round(st.floor.mc):null,top_1m_buyer_pct:tr?.top1?Math.round(tr.top1.share):null,same_size_buys:tr?.clone?.count||0,
       size_cap_sol:safe,updated_at:new Date(now).toISOString()};
@@ -5068,6 +5137,7 @@ function start() {
     const jr=jupS.mint===current&&jupS.res&&(now-jupS.res.at<=60000||jupS.res.noRoute==='sell')?jupS.res:null;
     x.exitCost=jr?.roundTrip??null;x.allIn=allInOf(jr);
     x.conf={stale:[...gmStale(now),...(rv?.stale||[]),...(jupS.mint===current&&jupS.res&&!jr?['exit quote over 60s old']:[])],unverified:[...(rv?.unverified||[]),...(rv?.busy?['chain check still running']:[])],conflict:rv?.conflict||[]};
+    {const cr=crowdNow(now), fresh=!!cr&&now-cr.at<=VTCore.CROWD.validMs;x.crowd=fresh?cr:null;x.crowdOld=fresh?null:cr;}
     x.orgN=vb?.orgN??null;x.devSoldAgoMin=gi.devSoldAt?(now-gi.devSoldAt)/60000:null;
     // A dev side that was last seen holding half of the coin stays on record for 10 min when its data stops coming.
     const seen=VTCore.teamShare(x), T=vx.team?.mint===current?vx.team:null;
@@ -5143,18 +5213,19 @@ function start() {
     }else{rc.hidden=!(rcS.mint===current&&rr?.err);if(!rc.hidden){rc.querySelector('summary').textContent='RugCheck: no report ('+rr.err+')';rc.querySelector('ul').replaceChildren();}}
     say([rv.wait&&!rv.S?'Chain: '+rv.wait+'.':'',rv.note,gmS.err?'GMGN: '+gmS.err+'.':'',!get('gmOn',true)?'GMGN token data is off (Settings).':''].filter(Boolean).join(' '));
   }
-  // Wait up to 8s while gmPull or backfillTrades is still in flight so we never freeze a 1-of-5 PARTIAL snapshot.
+  // Wait up to 8s while gmPull is still in flight so we never freeze a 1-of-5 PARTIAL snapshot, and up to 25s for the trade
+  // history: a busy coin has many pages of it, and who is buying is read from them.
   // A background tab with no job (idle) counts no bot stats and reads no trades: it never saves the record.
   function gmSnapshot(c,ls,now){
     if(!c||c.historical||c.manual||c.unverified||gmS.mint!==c.mint||!gmFresh(now)||now-c.messageAt>180000||idle()||get('gm.'+c.id,null))return;
-    if((gmS.busy||live.fill?.busy)&&now-gmS.opened<8000)return;
+    if(gmS.busy&&now-gmS.opened<8000||live.fill?.busy&&now-gmS.opened<25000)return;
     const L=rugLive.get(c.mint);
     if(rpcUrl()&&L?.status!=='ok'&&L?.status!=='error'&&now-c.messageAt<30000)return;
     if(get('jupOn',true)&&!(jupS.mint===c.mint&&jupS.res)&&now-c.messageAt<30000)return;
     if(ls.adj.missing.length&&now-c.messageAt<55000)return;
     const {base:s,x}=ls, skip=!!ls.vx?.badPad&&ls.vx.ruleMode!=='dump', r=v=>v==null?null:Math.round(v*100)/100, a9=ls.score, st9=ls.scan?.st;
     const x49=vxOn()&&ls.vx&&a9.rules?{rulesVer:VTCore.RULES_VER,grade:a9.grade,code:a9.code,verdict:skip?'skip':ls.vx.ruleMode==='scan'?null:ls.vx.ruleMode,kind:skip?'skip':ls.vx.ruleKind||null,say:skip?VTCore.SKIP_TITLE:ls.vx.ruleKind?ls.vx.ruleTitle:null,team:r(a9.team),odds:a9.odds?.pct??null,perHolder:r(a9.perHolder),pad:ls.vx.pad||(ls.vx.badPad?'other':null),feesSol:r(x.feesSol),stealth:st9?r(st9.stealthPct):null,total:r(a9.total),
-      smartNet:st9&&st9.smart.holding+st9.smart.dumping?st9.smart.holding-st9.smart.dumping:null,clone:!!ls.traps?.clone,zeroSell:!!ls.traps?.zeroSell,top1:r(ls.traps?.top1?.share),rugRatio:r(ls.scan?.rugRatio),ratPct:r(x.ratPct)}:null;
+      smartNet:st9&&st9.smart.holding+st9.smart.dumping?st9.smart.holding-st9.smart.dumping:null,clone:!!ls.traps?.clone,zeroSell:!!ls.traps?.zeroSell,top1:r(ls.traps?.top1?.share),rugRatio:r(ls.scan?.rugRatio),ratPct:r(x.ratPct),crowd:r(x.crowd?.share),crowdUsual:r(x.crowd?.usual),crowdN:x.crowd?.n??null}:null;
     set('gm.'+c.id,{x49,t:c.messageAt,at:now,delay:Math.round((now-c.messageAt)/1000),grade:s.grade,code:s.code,score:s.score,known:s.known,hard:s.hard,
       insiderHold:r(x.insiderHold),bundlerPct:r(x.bundlerPct),sniperPct:r(x.sniperPct),platformRate:r(x.platformRate),freshRate:r(x.freshRate),launches:x.launches??null,
       volMc:r(x.volMc),smart:x.smart??null,top10:r(x.top10),devPct:r(x.devPct),clusterN:x.cluster?.n??null,clusterPct:r(x.cluster?.pct),holders:gmS.G.holders,
@@ -5296,7 +5367,7 @@ function start() {
         'entry_move','run_up_15','migrated','trail_outcome','trail_return','bots_2m_organic_share','bots_2m_organic_trades','live_organic_120s',
         'rug_top10','rug_dev_pct','rug_dev_buy_pct','rug_dev_sold','rug_launch_buyers','rug_launch_pct','rug_seen_dev','rug_seen_funder','rug_complete','rug_creator','rug_funder','rug_grade',
         'live_grade','live_score','live_checks','live_delay_s','live_insider_bag','live_bundlers','live_snipers','live_real_traders','live_fresh','live_dev_launches','live_vol_mc','live_smart','live_top10','live_dev_pct','live_cluster_wallets','live_cluster_pct','live_holders','live_first70_hold','live_dev_status',
-        'live_rules','live_risk','live_demand','live_entry','live_confidence','live_exit_cost','live_trade_sol','live_retention','live_profit_share','live_move','live_all_in',...VTCore.SPEED_AT.flatMap(s=>['buy_'+s+'s_fill','buy_'+s+'s_return']),'my_entry_s','my_entry_premium','my_return','my_open','x49_verdict','x49_grade','x49_holding','x49_stealth','x49_smart_net','x49_same_size_buys','x49_almost_no_sells','x49_top_buyer','x49_launchpad','x49_rules_ver','x49_fees_sol','x49_fee_tier','x49_verdict_type','x49_dev_side','x49_crash_odds','x49_mc_per_holder'];
+        'live_rules','live_risk','live_demand','live_entry','live_confidence','live_exit_cost','live_trade_sol','live_retention','live_profit_share','live_move','live_all_in',...VTCore.SPEED_AT.flatMap(s=>['buy_'+s+'s_fill','buy_'+s+'s_return']),'my_entry_s','my_entry_premium','my_return','my_open','x49_verdict','x49_grade','x49_holding','x49_stealth','x49_smart_net','x49_same_size_buys','x49_almost_no_sells','x49_top_buyer','x49_launchpad','x49_rules_ver','x49_fees_sol','x49_fee_tier','x49_verdict_type','x49_dev_side','x49_crash_odds','x49_mc_per_holder','x49_known_buyers','x49_known_buyers_usual'];
       const q=v=>v==null?'':/[",\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
       const lines=o.rows.map(r=>{const {call:c,by,ex,late,hb,ft}=r, s=by[0];return [c.name,c.symbol,c.mint,new Date(c.messageAt).toISOString(),c.callMc,c.ageSeconds==null?null:(c.ageSeconds/60).toFixed(1),c.clusters?.length?Math.max(...c.clusters):null,
         c.holders>0&&c.bots!=null?(100*c.bots/c.holders).toFixed(1):null,c.holders>0&&c.fresh!=null?(100*c.fresh/c.holders).toFixed(1):null,c.topHolder,c.holders,s.outcome,f(s.ret),f(s.peakPct),f(s.peakMin),f(s.troughPct),f(s.r5),f(s.r10),f(s.r15),f(s.r30),f(s.r60),
@@ -5306,7 +5377,7 @@ function start() {
         f(o.moveInto(r,0)),f(r.pre.runUp15),c.migrated,ex.trail.outcome,f(ex.trail.ret),hb?.post?.org,hb?.post?.orgN,ft?.vb120?.org,
         ...(r.rf?[r.rf.top10,r.rf.devPct,r.rug.devBuyPct,r.rf.devSold,r.rf.launchBuyers,r.rf.launchPct,r.rf.seenDev,r.rf.seenFund,r.rug.complete,r.rug.creator,r.rug.funder,['clean','risky','avoid'][r.rf.grade]??null]:Array(12).fill(null)),
         ...(r.gm?[r.gm.grade,r.gm.score,r.gm.known,r.gm.delay,r.gm.insiderHold,r.gm.bundlerPct,r.gm.sniperPct,r.gm.platformRate,r.gm.freshRate,r.gm.launches,r.gm.volMc,r.gm.smart,r.gm.top10,r.gm.devPct,r.gm.clusterN,r.gm.clusterPct,r.gm.holders,r.gm.first70Hold,r.gm.devStatus,
-          r.gm.v>=2?(VTCore.gmBase(r.gm)?'4.3':'4.5-4.8 add-ons'):'old',r.gm.risk,r.gm.demand,r.gm.entry,r.gm.conf,r.gm.exitCost,r.gm.tradeSol,r.gm.retention,r.gm.profitShare,r.gm.move]:Array(29).fill(null)),r.gm?.allIn,...VTCore.SPEED_AT.flatMap(s=>[r.hb?.px?.pct?.[s],r.sp[s]?.status==='scored'?f(r.sp[s].ret):null]),r.mine?Math.round(r.mine.delay):null,f(r.mine?.prem),f(r.mine?.pnl),r.mine?r.mine.open:null,...(r.gm?.x49?[r.gm.x49.verdict,r.gm.x49.grade,r.gm.x49.holding,r.gm.x49.stealth,r.gm.x49.smartNet,r.gm.x49.clone,r.gm.x49.zeroSell,r.gm.x49.top1,r.gm.x49.pad,r.gm.x49.rulesVer||4.9,r.gm.x49.feesSol,r.gm.x49.feeTier??(r.gm.x49.feeBacked?'fee-backed (5.2.0)':null),r.gm.x49.kind??null,r.gm.x49.team??null,r.gm.x49.odds??null,r.gm.x49.perHolder??null]:Array(16).fill(null))].map(q).join(',');});
+          r.gm.v>=2?(VTCore.gmBase(r.gm)?'4.3':'4.5-4.8 add-ons'):'old',r.gm.risk,r.gm.demand,r.gm.entry,r.gm.conf,r.gm.exitCost,r.gm.tradeSol,r.gm.retention,r.gm.profitShare,r.gm.move]:Array(29).fill(null)),r.gm?.allIn,...VTCore.SPEED_AT.flatMap(s=>[r.hb?.px?.pct?.[s],r.sp[s]?.status==='scored'?f(r.sp[s].ret):null]),r.mine?Math.round(r.mine.delay):null,f(r.mine?.prem),f(r.mine?.pnl),r.mine?r.mine.open:null,...(r.gm?.x49?[r.gm.x49.verdict,r.gm.x49.grade,r.gm.x49.holding,r.gm.x49.stealth,r.gm.x49.smartNet,r.gm.x49.clone,r.gm.x49.zeroSell,r.gm.x49.top1,r.gm.x49.pad,r.gm.x49.rulesVer||4.9,r.gm.x49.feesSol,r.gm.x49.feeTier??(r.gm.x49.feeBacked?'fee-backed (5.2.0)':null),r.gm.x49.kind??null,r.gm.x49.team??null,r.gm.x49.odds??null,r.gm.x49.perHolder??null,r.gm.x49.crowd??null,r.gm.x49.crowdUsual??null]:Array(18).fill(null))].map(q).join(',');});
       const url=URL.createObjectURL(new Blob([[cols.join(','),...lines].join('\n')],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='voltrak-backtest-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
     const a=rep.all, t=rep.timing;

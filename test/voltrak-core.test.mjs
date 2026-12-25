@@ -411,7 +411,7 @@ test('backtestReport: verdict tables read what was saved with the call and never
   items.forEach((it, i) => { it.call.gm = {v: 2, code: 0, x49: {verdict: ['buy', 'wait', 'avoid', 'dump'][i % 4], code: i % 3, holding: i % 2 === 0, stealth: i % 20, smartNet: (i % 3) - 1, clone: i % 5 === 0, top1: 30 + i % 50}}; });
   const rep = V.backtestReport(items, 5), f = n => rep.features.find(x => x.name === n), rows = x => x.rows.map(z => [z.label, z.n]);
   // records saved without the running rules version (4.9 to 5.2) go to the "older rule sets" table only
-  assert.deepEqual(rows(f('Verdict at the call (older rule sets, mixed)')), [['buy', 30], ['wait', 30], ['avoid', 30], ['dump', 30]]);
+  assert.deepEqual(rows(f('Verdict at the call (older rule sets, mixed)')), [['buy or no trap signs', 30], ['wait', 30], ['avoid', 30], ['dump', 30]]);
   assert.equal(f('Verdict at the call (older rule sets, mixed)').primary, false);
   assert.deepEqual(rows(f('Verdict at the call (current rules)')), [['unknown', 120]]);
   assert.deepEqual(rows(f('Crash odds at the call')), [['unknown', 120]]);
@@ -419,9 +419,9 @@ test('backtestReport: verdict tables read what was saved with the call and never
   const kinds = ['clear', 'low', 'crash', 'quiet', 'data', 'cost', 'trap', 'team', null, 'clear'];
   items.forEach((it, i) => { const z = it.call.gm.x49; if (i < 60) Object.assign(z, {rulesVer: V.RULES_VER, kind: kinds[i % 10], holding: undefined, odds: [12, 30, 60, 90][i % 4], team: i % 3 ? 2 : 71}); else z.rulesVer = 5.21; });
   const rep2 = V.backtestReport(items, 5), f2 = n => rep2.features.find(x => x.name === n);
-  assert.deepEqual(rows(f2('Verdict at the call (current rules)')), [['no trap signs', 18], ['high crash risk', 6], ['quiet, costly or no data', 18], ['stay away', 12], ['unknown', 66]]);
+  assert.deepEqual(rows(f2('Verdict at the call (current rules)')), [['no trap signs', 18], ['high crash or dump risk', 6], ['quiet, costly or no data', 18], ['stay away', 12], ['unknown', 66]]);
   assert.equal(f2('Verdict at the call (current rules)').primary, true);
-  assert.deepEqual(rows(f2('Verdict at the call (older rule sets, mixed)')), [['buy', 15], ['wait', 15], ['avoid', 15], ['dump', 15], ['unknown', 60]]);
+  assert.deepEqual(rows(f2('Verdict at the call (older rule sets, mixed)')), [['buy or no trap signs', 15], ['wait', 15], ['avoid', 15], ['dump', 15], ['unknown', 60]]);
   assert.deepEqual(rows(f2('Crash odds at the call')), [['<30%', 15], ['30%–50%', 15], ['50%–75%', 15], ['≥75%', 15], ['unknown', 60]]);
   assert.deepEqual(rows(f2('Dev side at the call')), [['<5%', 40], ['≥50%', 20], ['unknown', 60]]);
   assert.deepEqual(rows(f2('Holding bundle at the call (rules before 5.3)')), [['no', 30], ['yes', 30], ['unknown', 60]], 'the new rules save no such field, and it is not counted as "no"');

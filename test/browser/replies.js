@@ -9,7 +9,7 @@
   // past = seconds of trades before the page opened; extra = [{ago, side, share, by}] single trades, ago in seconds before that moment
   // (negative = later); dev = the dev's address; created = a fixed launch second instead of ageSec.
   const coin = () => ({past: 120, extra: [], price: 0.00004, holders: 240, devHold: 0.01, devTeam: 0, top10: 0.19, hold70: 0.5, vol5m: 14000, vol1h: 60000, ageSec: 900, migrated: false, launchpad: 'pump', usd: 1, cost: 4, noSell: false, devSells: false, ...world.coin});
-  const w = i => ('Wa11et' + String(i).padStart(3, '0')).padEnd(43, 'x') + 'z';
+  const w = i => ('W' + String(i).padStart(3, '0') + 'a11et').padEnd(43, 'x') + 'z';   // the first 8 letters differ, as on real addresses
   function trades(mint, cursor) {
     const now = Math.floor(Date.now() / 1000), rows = [], C = coin(), k = C.price / 0.00004;
     if (world.tradeMode === 'none') return {code: 0, data: {history: [], next: null}};

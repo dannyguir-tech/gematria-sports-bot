@@ -12,7 +12,7 @@ const SCRIPT = process.argv[2], OUT = process.argv[3] || __dirname + '/shots'; f
   console.log('A. pump.fun coin page');
   let s = await st();
   check('version chip shows the installed version with the name', s.chip === '"STEROIDS ' + h.version + '"', s.chip);
-  check('full name + version on the brand tooltip and in Settings', s.brandTitle === 'VolTrak Steroids ' + h.version && s.about.startsWith('VolTrak Steroids ' + h.version + ' · scoring rules 5.3.0'), s.about);
+  check('full name + version on the brand tooltip and in Settings', s.brandTitle === 'VolTrak Steroids ' + h.version && s.about.startsWith('VolTrak Steroids ' + h.version + ' · scoring rules 5.4.0'), s.about);
   check('panel open, no corner button', s.rootShown && !s.launch);
   await p.screenshot({path: OUT + '/1-open.png'});
   // header fits: the two buttons and the brand do not overlap
