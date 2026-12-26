@@ -90,6 +90,21 @@ Too few trades to prove anything. The order still held on Oct 15 (worst-rated mo
 changed how a coin leaves the curve (Oct 8). Around such moments 89 of 100 wallets that tried to buy got in within about 10
 seconds.
 
+## What it could earn in a month
+
+With the agreed money rules (3% of the bankroll per trade, at most 1 SOL, 15 trades a day, 4 open, stop for the day at −10%), 1,500 simulated
+months from the sealed days, middle result in SOL. "After the feed" takes off 5 SOL a month for a live stream of every trade
+(about $499 at Helius according to a search result, SOL at about $100, neither confirmed on the provider's page).
+
+| True average per trade | Start with 10 SOL | after the feed | Start with 30 SOL | after the feed |
+|---|---|---|---|---|
+| 0%, the edge is gone | −2.5 | −7.5 | −6.9 | −11.9 |
+| +4%, half as good as in the test | +2.5 | −2.5 | +11.6 | +6.6 |
+| +7%, as good as in the test | +8.4 | +3.4 | +26.8 | +21.8 |
+
+At +7% and 10 SOL 14 of 100 months lose before the feed, 37 of 100 after it, and a fall of 29% on the way is normal. Trades above 1 SOL move the
+price too much, so it does not grow with the bankroll for long. Below about 10 SOL the feed eats the profit even if everything works.
+
 ## What it would take
 
 A server that receives every pump.fun and PumpSwap trade live, keeps the last 7 days of every wallet and learns again every few
@@ -129,4 +144,5 @@ Needs what `research/copy-test` needs, its `tr/`, `meta/`, `plan.json`, `gaps.js
 | Practice weeks | `cv.py`, `var.py`, `var2.py` (models), `filt.py` (simple filters), `lib.py` (settings and the buying rule), `holes.py` |
 | The sealed weeks | `sealed.py`, output in `sealed-output.txt`, the four models in `model/` |
 | Own checks | `own.py`, `raw.py` (prices from raw trades), `trunc.py` (signs with the data cut off) |
+| A month with the money rules | `money.py` |
 | Oct 15 | `oct15/conv.py`, `sig.py`, `fresh.py`, `fails.py` |

@@ -1132,6 +1132,8 @@ Question from the user: "why don't you create an edge with data, any filters to 
 - **By hand** +4 to +6%, range including zero. With the Runner exits +1.2%. With 5 SOL per signal it is gone.
 - **It gets old:** +9.6% up to 30 days from the learning period, +2.0% beyond. The data ends on Oct 8, so the estimate
   for switching it on today is about zero (−3 to +4%). It has to learn again every few weeks from at least 4 weeks of all trades.
+- **What a month could bring** (10 SOL to start, agreed money rules, after about 5 SOL for a live feed): −7.5 SOL if the edge is gone, −2.5 at half
+  strength, +3.4 if it is as good as in the test. With 30 SOL −12, +7, +22. Below about 10 SOL it does not pay.
 - **Simple filters fail.** The best of 603 million made +15% in practice and −5.3% on the sealed weeks. Nothing to add to the script.
 - It misses the agreed definition of a win: green days 67% against 70%, and far more than 5% heavy losses.
 
