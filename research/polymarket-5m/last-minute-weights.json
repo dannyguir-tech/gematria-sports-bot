@@ -1,0 +1,197 @@
+{
+"note": "Fixed weights of the last-minute rule (real5w.py), learned on BTC rounds Nov 28 - Dec 13, 2026. p = 1/(1+exp(-(const + price*logit(price paid) + odds*logit(Phi(scale*z))))). block = seconds of the round: 0 up to 249, 1 up to 256, 2 up to 263, 3 up to 270, 4 up to 277, 5 up to 284, 6 up to 291, 7 after that. d = age of the information in seconds before the block time.",
+"weights": [
+{
+"d": 2,
+"block": 0,
+"scale": 0.4,
+"const": 0.0171,
+"price": 0.95793,
+"odds": 0.69056
+},
+{
+"d": 2,
+"block": 1,
+"scale": 0.4,
+"const": -0.03611,
+"price": 1.05323,
+"odds": 0.42926
+},
+{
+"d": 2,
+"block": 2,
+"scale": 0.4,
+"const": -0.05983,
+"price": 1.04769,
+"odds": 0.44943
+},
+{
+"d": 2,
+"block": 3,
+"scale": 0.4,
+"const": -0.05896,
+"price": 1.05852,
+"odds": 0.39126
+},
+{
+"d": 2,
+"block": 4,
+"scale": 0.4,
+"const": -0.06564,
+"price": 1.15244,
+"odds": 0.37934
+},
+{
+"d": 2,
+"block": 5,
+"scale": 0.4,
+"const": -0.03546,
+"price": 1.15156,
+"odds": 0.526
+},
+{
+"d": 2,
+"block": 6,
+"scale": 0.4,
+"const": -0.15907,
+"price": 1.32237,
+"odds": 0.40254
+},
+{
+"d": 2,
+"block": 7,
+"scale": 0.4,
+"const": -0.20223,
+"price": 1.54844,
+"odds": 0.16563
+},
+{
+"d": 3,
+"block": 0,
+"scale": 0.4,
+"const": -0.00124,
+"price": 1.1013,
+"odds": 0.25246
+},
+{
+"d": 3,
+"block": 1,
+"scale": 0.4,
+"const": -0.03245,
+"price": 1.04963,
+"odds": 0.45324
+},
+{
+"d": 3,
+"block": 2,
+"scale": 0.4,
+"const": -0.07113,
+"price": 1.10619,
+"odds": 0.28569
+},
+{
+"d": 3,
+"block": 3,
+"scale": 0.4,
+"const": -0.06144,
+"price": 1.08176,
+"odds": 0.33736
+},
+{
+"d": 3,
+"block": 4,
+"scale": 0.4,
+"const": -0.06673,
+"price": 1.16629,
+"odds": 0.35687
+},
+{
+"d": 3,
+"block": 5,
+"scale": 0.4,
+"const": -0.03787,
+"price": 1.17672,
+"odds": 0.46112
+},
+{
+"d": 3,
+"block": 6,
+"scale": 0.4,
+"const": -0.15575,
+"price": 1.33285,
+"odds": 0.38926
+},
+{
+"d": 3,
+"block": 7,
+"scale": 0.4,
+"const": -0.21317,
+"price": 1.56895,
+"odds": 0.16875
+},
+{
+"d": 4,
+"block": 0,
+"scale": 0.4,
+"const": -0.01576,
+"price": 1.14326,
+"odds": 0.10287
+},
+{
+"d": 4,
+"block": 1,
+"scale": 0.4,
+"const": -0.04373,
+"price": 1.1144,
+"odds": 0.26006
+},
+{
+"d": 4,
+"block": 2,
+"scale": 0.4,
+"const": -0.07299,
+"price": 1.11395,
+"odds": 0.273
+},
+{
+"d": 4,
+"block": 3,
+"scale": 0.4,
+"const": -0.0624,
+"price": 1.09001,
+"odds": 0.32617
+},
+{
+"d": 4,
+"block": 4,
+"scale": 0.4,
+"const": -0.07952,
+"price": 1.20592,
+"odds": 0.25461
+},
+{
+"d": 4,
+"block": 5,
+"scale": 0.4,
+"const": -0.04464,
+"price": 1.1984,
+"odds": 0.41181
+},
+{
+"d": 4,
+"block": 6,
+"scale": 0.4,
+"const": -0.16309,
+"price": 1.35801,
+"odds": 0.32323
+},
+{
+"d": 4,
+"block": 7,
+"scale": 0.4,
+"const": -0.21482,
+"price": 1.55791,
+"odds": 0.19788
+}
+]
+}

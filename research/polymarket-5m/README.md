@@ -8,7 +8,7 @@ that did it on Polymarket this year are about even together, one lucky minute ma
 tiny's own trades are not public, so this was tested on Polymarket's 5- and 15-minute rounds.
 
 A better version was looked for as well: a bot that knows the odds, the last minute, and copying the wallets that win. **None of them has a
-proven profit now.** The one clear edge is speed of about a tenth of a second.
+proven profit now.** The one clear edge is speed, and it takes orders that arrive in less than a twentieth of a second.
 
 Three independent checkers rebuilt the main numbers with their own code, two more the later ones. Their corrections are in here. Scripts are
 kept as they were run (first argument: data folder). The data is not in this repo.
@@ -61,7 +61,8 @@ After a sharp Binance move, this share of the final price move had already happe
 | New engine, Dec 20 | 50% | 94% | 103% | 103% | 100% |
 | New engine, Dec 21 – 23 (other recorder, exchange clock) | 73% | 101% | 104% | 103% | 101% |
 
-The exchange switched engines on Dec 14 about 06:00 UTC. The first days may include delays of the recorder.
+The exchange switched engines on Dec 14 about 06:00 UTC. The first days may include delays of the recorder. A checker's own measure gives 5% (old
+engine), 85% (Dec 19 – 20) and 97% (Dec 21 – 23) after 0.2 s. The old engine was really slow: the trades on the chain were just as late.
 
 ## A bot that knows the odds
 
@@ -78,6 +79,11 @@ recorded order book, 100 shares at most, after fees. Return per dollar (t by hou
 - The old plus was real on paper and ended with the new engine. Dec 16 – 18 is flattered by quotes that stood still in the recording. With real trades
   the same days give +4.5% (t 1.6).
 - Waiting orders placed with the same odds lose 3 to 4% on the new engine at every speed.
+- **A checker built a second bot from scratch** (own odds, only prices that had changed within the last second, 2 cents). Dec 19 – 23: +2.5% (t 3.2) with
+  no delay at all, −2.6% at 0.05 s, −4.9% at 0.1 s, −6.8% (t −4.1) at 0.2 s, −12.4% at 1 s. In the last minute −9.7% at 0.2 s. Of 406 versions 7 were
+  slightly positive, none convincingly. With the same rule Dec 16 – 18 gives −3.6% instead of a plus.
+- **Why it loses:** the good prices are gone and the bad ones stay. Bets whose price was still there after 0.2 s returned −7.1%. Those that were gone would
+  have returned +7.5%.
 
 ## The last minute, on real trades
 
@@ -89,15 +95,18 @@ What did people earn who really bought when these odds (Binance only, 2 to 3 s o
 | Dec 16 – 20 | +4.5% (t 1.6) | −2.3% (t −0.9) |
 | **Dec 21 – 25, never looked at before** | **+4.9% (t 1.9)** | 0.0% (t 0.0) |
 | A bot of one's own with these odds, Dec 21 – 23, order 0.2 to 1 s late | −1 to +3% (t below 1) | |
+| The checker's bot, Dec 21 – 23, order 0.2 to 1 s late | −11 to −22% | |
 
-With odds 1 s older or fresher the BTC number for the new days is +7.6% (t 3.1) and +3.4% (t 1.5). So there may be something small on BTC. It is not
-proven, the other coins do not show it, and a bot of one's own gets next to nothing of it.
+With odds 1 s older or fresher the BTC number for the new days is +7.6% (t 3.1) and +3.4% (t 1.5). Without the best 5 of the 322 rounds +4.9%
+becomes +3.3%, without the best 20 it is +0.5%. So the people who bought at these moments may have earned something small on BTC. It is not proven, the
+other coins do not show it, and a bot of one's own does not get it. The fixed weights are in `last-minute-weights.json`, so later days can be scored
+without learning anything new.
 
 ## The best wallet of the newest days, and copying
 
 One wallet (0x764fd57b…) made about **$46,000 after fees in five days** (Dec 21 – 25, BTC, 1,240 rounds, 62% of them ahead). Two rounds paid $25,500 of
-it, with shares bought for 1 to 2 cents. In the three weeks before, it made about $2,400. Binance moves its way in the 0.2 s before its purchase, and
-0.2 s after it the price is 1.8 cents higher. Buying the same side 1 to 10 s later gives −0.5 to −0.8%.
+it, with shares bought for 1 to 2 cents. In the three weeks before, it made about $2,400, and on Dec 26 (until 08:40 UTC) it **lost $5,400**. Binance moves
+its way in the 0.2 s before its purchase, and 0.2 s after it the price is 1.8 cents higher. Buying the same side 1 to 10 s later gives −0.5 to −0.8%.
 
 **Copying the winners** (picked on one block of days, copied on the next at the price that was shown): the 20 biggest winners give −3.9, −2.0, −1.4 and
 −2.1% per bet in the four blocks, 3 s later. 1 s or 10 s is the same. Copying the losers gives −2.7 to −3.4%. In the last block only seconds 200 and later count.
@@ -115,7 +124,8 @@ it, with shares bought for 1 to 2 cents. In the three weeks before, it made abou
 ## Limits
 
 - tiny's 2-minute rounds were not tested. Nobody outside can see them.
-- The new engine is two weeks old. Three days of complete order book, five days of public trades.
+- The new engine is two weeks old. Three days of complete order book (139 of 864 rounds missing, wild ones more often), five days of public trades.
+- The last-minute test on real trades, the copy test and the single wallet were not rebuilt by a checker.
 - "Held to the end" is not the exact profit of a wallet: a fifth of the last-minute orders are sales.
 - Polymarket is closed to people in some countries.
 

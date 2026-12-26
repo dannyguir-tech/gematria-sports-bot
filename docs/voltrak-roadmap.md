@@ -1167,11 +1167,13 @@ Full results: `research/polymarket-5m/`. Nothing in the script or the bot was ch
 - **The post's bet is a lottery ticket at fair odds.** 424,979 bids at 0.1 cent this year, 585 won. 2,985 wallets, about even together, down since June.
   The two wallets that did it all year lost 13%.
 - **Speed decides.** Until Dec 13 prices needed 1 to 2 s to follow Binance, and a quick bot made 3 to 9% per bet on paper. Since the exchange's
-  new engine (Dec 14) they need 0.2 s, and the same bot is at −4 to +1%.
+  new engine (Dec 14) they need 0.2 s. The same bot is at −4 to +1%, a second one built from scratch by a checker at −3 to −10%, and none of its 406
+  versions works. Only an order without any delay earns (+2.5%).
 - **Last minute:** real BTC buyers did a little better than the price where the bot's odds said so (Dec 21 – 25: +4.9%, t 1.9). ETH, SOL and XRP show nothing, and
-  a bot of one's own gets −1 to +3%. Not proven, so nothing to build.
+  a bot of one's own does not get it (−22 to +3%). Not proven, so nothing to build.
 - **Copying winners loses 1 to 4% per bet.** The best wallet of the newest days made $46,000 in five days. It is about 0.2 s behind Binance; 1 s behind
-  it there is nothing left.
+  it there is nothing left. On Dec 26 it was down $5,400 by the morning.
 - Trap for later work: Polymarket's public trade list gives 1,000 trades per page. With the first page only, 73% of the busy buyers look like winners. It is 39%.
 
-If this is picked up again: only the last minute on BTC, on paper, without a wallet, for 3 to 4 weeks, and only if Polymarket is allowed where the user lives.
+If this is picked up again: score new days of the last minute on BTC with the fixed weights (`last-minute-weights.json`) first. A bot only on paper, without a
+wallet, and only if Polymarket is allowed where the user lives.
