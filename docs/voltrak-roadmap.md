@@ -1158,3 +1158,20 @@ Question from the user: "how can you find no edge … not everyone is using a bo
 
 Advice given: no real money by hand. The one open road to a profit is the model of §20.4 on newer trades, then a paper bot, or stop.
 The user does not want to share a wallet address (`mine.py` could compare it with the winners).
+
+## 21. Polymarket's 5-minute rounds
+
+Question from the user, with a post about an AI agent that turned $0.28 into $281 on a 2-minute BTC round: "why can't u find stuff like this".
+Full results: `research/polymarket-5m/`. Nothing in the script or the bot was changed for this.
+
+- **The post's bet is a lottery ticket at fair odds.** 424,979 bids at 0.1 cent this year, 585 won. 2,985 wallets, about even together, down since June.
+  The two wallets that did it all year lost 13%.
+- **Speed decides.** Until Dec 13 prices needed 1 to 2 s to follow Binance, and a quick bot made 3 to 9% per bet on paper. Since the exchange's
+  new engine (Dec 14) they need 0.2 s, and the same bot is at −4 to +1%.
+- **Last minute:** real BTC buyers did a little better than the price where the bot's odds said so (Dec 21 – 25: +4.9%, t 1.9). ETH, SOL and XRP show nothing, and
+  a bot of one's own gets −1 to +3%. Not proven, so nothing to build.
+- **Copying winners loses 1 to 4% per bet.** The best wallet of the newest days made $46,000 in five days. It is about 0.2 s behind Binance; 1 s behind
+  it there is nothing left.
+- Trap for later work: Polymarket's public trade list gives 1,000 trades per page. With the first page only, 73% of the busy buyers look like winners. It is 39%.
+
+If this is picked up again: only the last minute on BTC, on paper, without a wallet, for 3 to 4 weeks, and only if Polymarket is allowed where the user lives.

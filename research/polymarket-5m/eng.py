@@ -1,0 +1,8 @@
+import sys; R=sys.argv[1]; import duckdb,pandas as pd; pd.set_option('display.width',230); c=duckdb.connect(); c.execute("set threads=1")
+c.execute(f"create table d as select w,dy,sum(rounds) r,sum(usd) usd,sum(musd) m,sum(pnl) pnl from '{R}/b/wday.parquet' group by 1,2")
+c.execute("create table s as select w from d group by 1 having sum(m)/sum(usd)>.9 and sum(r)>=1000 and count(*)>=10"); c.execute("create table k as select w from d group by 1 having sum(m)/sum(usd)<.1 and sum(r)>=300 and count(*)>=8")
+P="case when dy<20801 then 'a Nov 28 - Dec 13' when dy>=20803 then 'c Dec 16 - 20 (new engine)' else 'b Dec 14-15' end"
+for lab,t in (('454 serious resting wallets','s'),('wallets that grab prices (300+ rounds)','k')):
+    print('==',lab); print(c.execute(f"select {P} p,count(distinct dy) nd,count(distinct w) wallets,round(sum(usd)/count(distinct dy)) usd_day,round(sum(pnl)/count(distinct dy)) pnl_day,round(100*sum(pnl)/sum(usd),2) ret from d where w in (select w from {t}) group by 1 order by 1").fetchdf().to_string())
+    print(c.execute(f"with x as (select w,{P} p,sum(pnl) pnl,count(*) nd from d where w in (select w from {t}) group by 1,2) select p,count(*) wallets,round(100*avg((pnl>0)::int),1) up,round(median(pnl/nd),1) med_day,count(*) filter(where pnl/nd>100) d100,count(*) filter(where pnl/nd>1000) d1000 from x group by 1 order by 1").fetchdf().to_string())
+print('all wallets that took, by day (takers as a group, after fees)'); print(c.execute("select date '1970-01-01'+dy::int d,round(sum(pnl)) pnl,round(100*sum(pnl)/sum(usd),2) ret,count(*) w from d where w in (select w from k) group by 1 order by 1").fetchdf().T.to_string())

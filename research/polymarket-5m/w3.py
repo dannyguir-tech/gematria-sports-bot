@@ -1,0 +1,10 @@
+# every wallet in the BTC/ETH/SOL/XRP 5-minute rounds, Nov 28 - Dec 20: total result of everything it did, after fees
+import sys,json,pandas as pd,duckdb; R=sys.argv[1]; pd.set_option('display.width',240)
+res=json.load(open(R+'/b/res.json')); r=pd.DataFrame([(k,float(v[1][0])) for k,v in res.items()],columns=['slug','upw']); c=duckdb.connect(); c.execute("set threads=2; set memory_limit='4GB'"); c.register('r',r)
+X="('0xe111180000d2663c0091e4f400237545b87b996b','0xe3333700ca9d93003f00f0f71f8515005f6c00aa')"
+# maker orders: rows whose taker is a wallet. taker orders: the row with the exchange as counterparty is that wallet's own order
+c.execute(f"""create table m as select f.maker w,f.slug,f.taker not in {X} mk,(f.outcome='up')=(f.side='buy') up,case when f.side='buy' then f.price else 1-f.price end q,f.size sh,case when (f.outcome='up')=(f.side='buy') then r.upw else 1-r.upw end won,f.fee,f.sec from read_parquet('{R}/b/data/fills/*/*.parquet') f join r using(slug)""")
+print(c.execute("select mk,count(*) n,sum(sh*q)/1e6 musd,sum(sh*won-sh*q)/1e3 k,sum(fee)/1e3 feek,sum(sh*won-sh*q-fee)/1e3 net from m group by 1").fetchdf().round(2).to_string())
+c.execute("create table g as select w,count(distinct slug) rounds,count(distinct try_cast(right(slug,10) as bigint)//86400) nd,sum(sh*q) usd,sum(case when mk then sh*q else 0 end)/sum(sh*q) mshare,sum(sh*won-sh*q-fee) pnl from m group by 1"); c.execute(f"copy g to '{R}/b/wal.parquet' (format parquet)")
+print(c.execute("select case when rounds<20 then 'a <20' when rounds<100 then 'b 20-99' when rounds<500 then 'c 100-499' when rounds<2000 then 'd 500-1999' else 'e 2000+' end grp,case when mshare>.95 then '3 rests' when mshare>.5 then '2 mixed' else '1 takes' end st,count(*) wallets,round(100*avg((pnl>0)::int),1) up_pct,round(sum(usd)/1e6,2) musd,round(sum(pnl)/1e3,1) pnl_k,round(100*sum(pnl)/sum(usd),2) ret,round(median(pnl),1) med from g group by all order by 1,2").fetchdf().to_string())
+print(c.execute("select w,rounds,nd,round(usd) usd,round(mshare,2) mk,round(pnl) pnl,round(100*pnl/usd,2) ret from g order by pnl desc limit 15").fetchdf().to_string())

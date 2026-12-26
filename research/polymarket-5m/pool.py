@@ -1,0 +1,8 @@
+# who gets the money in the 5 minute rounds? every wallet Nov 28 - Dec 20 by style, per day
+import sys,duckdb,pandas as pd,numpy as np; R=sys.argv[1]; pd.set_option('display.width',220); c=duckdb.connect(); c.execute("set threads=1")
+g=c.execute(f"select w,count(*) nd,sum(rounds) rounds,sum(usd) usd,sum(musd) musd,sum(pnl) pnl from '{R}/b/wday.parquet' group by 1").fetchdf(); D=c.execute(f"select count(distinct dy) from '{R}/b/wday.parquet'").fetchone()[0]; hrs=477/24
+print('days',D,'hours/24',round(hrs,1),'wallets',len(g),'in profit',round(100*(g.pnl>0).mean(),1),'%, volume',round(g.usd.sum()/1e6,1),'M, all together',round(g.pnl.sum()/1e3),'k')
+s=np.where(g.musd/g.usd>.9,'leaves orders waiting',np.where(g.musd/g.usd<.1,'only presses buy','mix')); g['s']=s
+for nm,x in (('everybody',g),('20+ rounds',g[g.rounds>=20]),('1000+ rounds, 10+ days',g[(g.rounds>=1000)&(g.nd>=10)])):
+    t=x.groupby('s').agg(n=('pnl','size'),up=('pnl',lambda y:round(100*(y>0).mean(),1)),pnl_k=('pnl',lambda y:round(y.sum()/1e3,1)),med=('pnl',lambda y:round(y.median(),1)),vol=('usd',lambda y:round(y.sum()/1e6,1))); t['ret']=(100*t.pnl_k/1e3/t.vol).round(2); print(nm); print(t.to_string())
+a=g[(g.musd/g.usd>.9)&(g.rounds>=1000)&(g.nd>=10)].copy(); a['day']=a.pnl/a.nd; print('resting bots per active day: quantiles',a.day.quantile([.1,.25,.5,.75,.9,.95]).round(1).to_dict(),'above 100/day',int((a.day>100).sum()),'above 1000/day',int((a.day>1000).sum()),'of',len(a)); p=a.pnl[a.pnl>0].sort_values(ascending=False); print('share of their winnings taken by the top 10:',round(100*p.head(10).sum()/p.sum()),'% top 50:',round(100*p.head(50).sum()/p.sum()),'%')

@@ -1,0 +1,7 @@
+# August rounds (own 14 day recording): resting bids that never cancel, same table as evB
+import duckdb,sys,glob,pandas as pd,numpy as np; R=sys.argv[1]; pd.set_option('display.width',250); c=duckdb.connect(); c.execute("set threads=1")
+c.execute(f"create table f as select s.*,(m.winning_outcome='yes')=(s.side=0) won,m.start_time::date dy from read_csv('{R}/sim/A_2026*.csv') s join '{R}/sim/A_mk.parquet' k on k.m=s.m join '{R}/a/markets.parquet' m on m.market_slug=k.s where m.winning_outcome is not null"); nd=len(glob.glob(R+'/sim/A_2026*.csv')); print(nd,'days')
+def tab(sel,by):
+    d=c.execute(f"select {by},dy,sum(fill*won::int-fill*q/1000) p,sum(fill*q/1000) u,count(*) n,sum(won::int) w from f where {sel} group by all").fetchdf(); k=[x.split(' ')[-1] for x in by.split(',')]; g=d.groupby(k); P=g.p.sum(); U=g.u.sum(); r=P/U; d=d.merge(r.rename('r').reset_index(),on=k); d['e']=d.p-d.r*d.u; se=np.sqrt(d.groupby(k).e.apply(lambda x:(x**2).sum()))/U; return pd.DataFrame({'fills_day':(g.n.sum()/nd).round(1),'win':(100*g.w.sum()/g.n.sum()).round(2),'ret':(100*r).round(2),'t':(r/se).round(1),'usd_day':(P/nd).round(1)})
+x=tab("size=100 and t0=300 and mode=0","q,lat").unstack(); print(x[["fills_day","ret","t"]].to_string()); print(tab("size=100 and q between 910 and 970","lat,mode,t0").to_string())
+print(tab("size=100 and q between 910 and 970 and mode=0 and t0=300","case when dy<date '2026-08-14' then 'old rule' else '60 s rule' end regime,lat").to_string())
