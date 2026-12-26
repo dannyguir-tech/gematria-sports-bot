@@ -78,6 +78,25 @@ it is no scanner.
 On the Scan alert of the script a fast exit helps as well, without a profit: bought 10 s after the alert, −20% stop, out after
 2 minutes −11%, held for an hour without a stop −43% (20,783 alerts).
 
+## Where the money goes
+
+Question: "what is so difficult about becoming profitable with memecoins". Every SOL that went into and came out of 597,724 coins launched
+Sep 8 – Oct 6, every wallet, creators included. Unsold coins count as nothing. In minus out equals fees plus what is left in the coins,
+so the sums can be checked.
+
+| Of every 100 SOL traders lost | |
+|---|---|
+| Insiders: creators, wallets that bought in the launch second, wallets that sold coins they never bought | **about 70** (62 to 77) |
+| Fees (pump.fun, pool, creator fee) | about 16 |
+| Stuck in dead coins | about 11 |
+
+- **In 997 of 1,000 coins traders as a group ended with a loss** (coins that went to the pool: 987 of 1,000). It takes insiders who lose
+  more than all the fees for traders to come out ahead.
+- Bots lost as a group too (−16% of what they paid in), hand traders −23%, wallets with fewer than 15 coins −34%.
+- The range covers the open point: some of the wallets that sold coins they never bought are normal traders who moved coins between
+  their own wallets. "Launch second" includes snipers who know nobody. App fees and tips are not in there and make it worse.
+- Left out: 31,752 coins with missing trades, among them 1,876 big ones.
+
 ## Steps
 
 | Step | File |
@@ -88,4 +107,5 @@ On the Scan alert of the script a fast exit helps as well, without a profit: bou
 | Same buys, other exits | `wi.cpp` (`g++ -O3 -march=native -std=c++17 -shared -fPIC wi.cpp -o wi.so`), `wi.py`, `wi2.py` |
 | Buys that look like a winner's | `like.py` |
 | Scan alerts with a fast exit | `alert.py` |
+| Where the money goes | `flow2.py` (sums by group), `flow3.py` and `flow4.py` (share of insiders with its range) |
 | One wallet against the winners' habits | `mine.py <scratch> <public address>` |

@@ -1149,7 +1149,10 @@ Question from the user: "how can you find no edge … not everyone is using a bo
 - **They let few coins halve** (3 in 100 against 25 in 100) and pick better coins. Copying them loses 6% per coin, even 1 second later.
 - **Time limit:** the same buys sold after 2 minutes at the latest turn −16.6% into −6.7% (app fee included). That is about the cost of
   trading, so less loss, not a profit. 30 s to 2 min are the same, every longer limit costs more.
+- **Why it is so hard:** of every 100 SOL traders lose, about 70 go to insiders (creators, launch wallets, wallets that were handed coins),
+  about 16 to fees, the rest is stuck in dead coins. In 997 of 1,000 coins traders as a group lose, bots included.
 - Open: a "time is up" timer in the coin panel. The exit plans in the script (hours) are far longer than what this data supports for
   fresh coins. Only if the user wants it.
 
-Next step without cost: the user's own public wallet address, compared with the winners (`mine.py`, trades Aug 10 – Oct 7).
+Advice given: no real money by hand. The one open road to a profit is the model of §20.4 on newer trades, then a paper bot, or stop.
+The user does not want to share a wallet address (`mine.py` could compare it with the winners).
