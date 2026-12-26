@@ -1138,3 +1138,18 @@ Question from the user: "why don't you create an edge with data, any filters to 
 Decision needed from the user: newer trades (30 days for $100 from pumpdata.fun, one day free), then the frozen and a freshly
 learned model on them. Above zero with the whole 95% range: paper bot without a wallet, on a server with the full trade feed.
 Otherwise: stop.
+
+### 20.5 Who wins by hand
+
+Question from the user: "how can you find no edge … not everyone is using a bot". Full results: `research/hand-traders/`.
+
+- **Some do win by hand:** 1 to 2 in 100 active solo hand traders, chosen in August, still +4.4% per coin in September after app fees.
+  Not luck, but small: about 1 SOL in the month for the typical one, and 44 in 100 of them lost money.
+- 77% of the top wallets have partner wallets buying the same coins in the same second. They are teams or one owner, not a person to learn from.
+- **They let few coins halve** (3 in 100 against 25 in 100) and pick better coins. Copying them loses 6% per coin, even 1 second later.
+- **Time limit:** the same buys sold after 2 minutes at the latest turn −16.6% into −6.7% (app fee included). That is about the cost of
+  trading, so less loss, not a profit. 30 s to 2 min are the same, every longer limit costs more.
+- Open: a "time is up" timer in the coin panel. The exit plans in the script (hours) are far longer than what this data supports for
+  fresh coins. Only if the user wants it.
+
+Next step without cost: the user's own public wallet address, compared with the winners (`mine.py`, trades Aug 10 – Oct 7).
