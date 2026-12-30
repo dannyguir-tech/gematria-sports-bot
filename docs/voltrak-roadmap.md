@@ -36,7 +36,8 @@ The worker, database, harness, paper trading, optimization loop and live engine 
     **Scan tab's alert** (−12%, §19.8).
   - **Copying wallets** was tested on 60 days of trades and is not worth building (§20.2, `research/copy-test/`).
   - **An edge on paper** was found for the first time: a model on the full trade feed, +7 to +10% per trade on two unseen weeks for a
-    fast bot (§20.4, `research/edge-search/`). It fades within weeks and has to pass on newer trades before anything is built.
+    fast bot (§20.4, `research/edge-search/`). It fades within weeks. **On Nov 1 – 8, 2026 it lost 14 to 24% per trade** (§22), so nothing is built on it.
+  - **Filter combinations** were searched again with more data (§22, `research/filter-search/`): none prints. **Low-fee rules** outside memecoins: §23.
 - **Backtest engine** (`engine/`, see `engine/README.md`): point-in-time features, rules with safety vetoes, exit
   simulation (runner / steady), day-by-day portfolio, random-coin baseline, filter ablation, Markdown report.
   Runs on fake coins now; waiting for real data from the backfill. 13 tests (`node --test engine/test/engine.test.mjs`).
@@ -1177,3 +1178,19 @@ Full results: `research/polymarket-5m/`. Nothing in the script or the bot was ch
 
 If this is picked up again: score new days of the last minute on BTC with the fixed weights (`last-minute-weights.json`) first. A bot only on paper, without a
 wallet, and only if Polymarket is allowed where the user lives.
+
+## 22. Is there a combination of filters that prints?
+
+Question from the user: "find the best filters too idk if what we have is good", "there has to be a combination of filters that print". Full results: `research/filter-search/`.
+Nothing in the script or the bot was changed for this.
+
+- **No.** Lists of up to six conditions over about 90 signs were searched on Aug 13 – Oct 7, 2026 (2.9 million moments) and read on 36 days no choice had touched. The best useful list made
+  −4 to +1% per trade after costs. Every coin: about −22%.
+- **Choosing the best list from the past does not carry over.** Repeated 12 times with one period left out each time, the winner made −0.5% (about 6 trades a day) and −5% (about 15) on that period.
+- **Our own filters** sort coins the right way round, but all groups lose (sold after 10 min, older days / November): high crash risk −30 / −24%, no trap signs −16 / −16%, low crash odds
+  −8 / −3%, "BOT SAYS BUY" −11 / −7%. The Scan tab's **🔥 MOVING alert adds nothing** (−24 / −19%, the same as any coin on its list).
+- **The model of `research/edge-search` failed on Nov 1 – 8:** −14 to −24% per trade. Do not build on it without newer data.
+- Trap for later work: prices rebuilt from token moves break where bots' failed transactions are kept in the archive. A model finds such coins and "earns" +63% on them. Check that typed-in SOL amounts
+  still come out round before believing a profit.
+
+If the Scan tab is touched again: either drop the 🔥 MOVING alert or replace its rule. Its score does not pick better coins.

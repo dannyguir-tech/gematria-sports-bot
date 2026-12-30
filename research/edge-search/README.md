@@ -1,5 +1,9 @@
 # Edge search
 
+> **Update, Dec 30, 2026: the edge did not last.** The same recipe, learned up to Oct 7, was tried once on Nov 1 – 8, 2026. It lost **14 to 24% per trade** (416 and 193 trades). Those
+> November prices are rebuilt and less exact than the data below, but on the coins with good prices the result is the same. Do not build on this without newer data:
+> `research/filter-search/README.md`.
+
 Question (Dec 25, 2026): "why don't you create an edge with data, any filters to add". Every pump.fun coin of 60 days was looked at
 at many moments of its life, a model learned which moments made money, and the result was counted **once** on two weeks that no
 choice had touched.

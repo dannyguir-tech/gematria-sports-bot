@@ -1,0 +1,8 @@
+Rule 2: short the Binance debut for one week, long ETH against it
+
+EVENT: a crypto coin gets its first Binance spot market against USDT ever, and there is already (or starts within the next 48 hours) a Binance USDT perpetual on it. Match names without the prefixes 1000, 1000000 and 1M. Spot markets already trading in the first 72 hours of the data do not count. Never traded: stocks, funds, metals, currencies, stablecoins, wrapped coins, index products (name lists in the script).
+ENTRY: at the open of the hour that is exactly 24 hours after the first hour of the later one of the two markets (spot, perpetual). Only conditions: there is a price in that hour, and the median 24-hour volume of the perpetual (24-hour blocks counted back from the entry, up to 30, only since it was listed) is at least 5 million USDT. No filter on price or trend.
+SIZE: short the perpetual with 10% of the account. All shorts together never more than 60% of the account: a new one gets only what is left, and is skipped if that is under 0.5%. Two events in the same hour: alphabetical order.
+HEDGE: at the same moment buy the same USDT amount of the ETHUSDT perpetual. Both sides stay untouched until the exit.
+EXIT: 168 hours after the entry, at the open, close both sides. Before that only by a buy stop at 1.5 x the entry price (fill = the worse of stop and next hourly open, plus slippage); its ETH side is sold at the same time.
+COSTS: lib.cost by volume on every order (0.05% fee + slippage), funding on both sides. A coin that stops trading is bought back 1% above its last close. Liquidation is checked every hour with all shorts at their high and ETH at its low.

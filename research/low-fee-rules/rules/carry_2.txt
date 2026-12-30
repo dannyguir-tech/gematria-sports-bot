@@ -1,0 +1,11 @@
+BTC/ETH funding when it pays, otherwise dollars at 4.5%
+
+UNIVERSE: BTC and ETH, each with the spot USDT pair and the USDT perpetual on the same exchange. Two equal slots, one per coin. All money starts in dollars.
+SIGNAL: at the close of the hours 00, 08 and 16 UTC (after the payments at 00:00, 08:00 and 16:00) take the average funding per day = sum of all funding rates of the last 168 hours / 7.
+ENTRY: slot empty, average funding >= 0.04% a day (14.6% a year), and perp close and spot close less than 3% apart. At the open of the next hour buy spot for money/(1+1/3)/2 = 37.5% of the total money and short the same number of coins as a perp.
+EXIT: average funding < 0.02% a day (7.3% a year): at the open of the next hour sell the spot and close the short.
+MONEY: all dollars not in spot (including the open result of the shorts) back the shorts. Dollars above 1/3 of the short size earn 4.5% a year; that third earns nothing.
+REPAIR: if at the close of any hour these dollars are under 15% of the short size, cut both legs of both coins by the same share at the next open, so that the dollars are again 1/3 of the short size.
+LIQUIDATION TEST with every hourly high: the short is lost if the dollars fall under 3% of its size (never happened).
+COSTS: spot 0.10% fee and perp 0.05% fee plus slippage by volume (lib.cost), about 0.34% of the position for a full round trip of both legs.
+DATA NOTE: from the spot panel use only rows between max(first,0) and last of a coin.

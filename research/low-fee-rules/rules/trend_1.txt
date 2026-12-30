@@ -1,0 +1,17 @@
+Strong against weak: long the 5 strongest, short the 5 weakest of the 30 most traded coins (seven weekly sub-books, needs a bot)
+
+DATA AND TIMING: everything is decided with data up to 23:59 UTC of the day before and traded at the 00:00 UTC open with market orders on USDT perpetual futures. A 'day' is a UTC day. SD = standard deviation of the last 30 daily log returns (clipped at +/-1.5, at least 20 values), times sqrt(365), at least 20% a year.
+
+UNIVERSE (new every day): perpetuals that are coins. Left out by name: stablecoins, currencies, index and metal contracts (USDC, BUSD, TUSD, FDUSD, USDP, PAX, DAI, USD1, USDE, XUSD, BFUSD, RLUSD, USDS, EUR, EURI, GBP, AUD, BTCDOM, DEFI, FOOTBALL, BLUEBIRD, ALL index, XAU, XAG, XPT, XPD, PAXG, XAUT). Left out automatically: every contract that did less than 10% of its last 28 days' volume on Saturday+Sunday (this catches stock and metal contracts). Listed for at least 60 days. Median daily volume of the last 30 days at least $20M (stricter than the $5M of the brief). Of these, the 30 with the highest median volume. Fewer than 15 such coins: the sub-book holds nothing.
+
+STRENGTH: 8 numbers per coin, for n = 7, 14, 28 and 56 days: (a) log return over n days divided by SD; (b) (last close - lowest low of the last n days) / (highest high - lowest low of the last n days). Each number becomes a percentile rank inside the universe (missing = 0.5). Strength = mean of the 8 ranks.
+
+SUB-BOOKS: seven sub-books, one per weekday, each 1/7 of the money. A sub-book changes only on its own weekday. Longs: coins it already holds long that are still in the strongest third (top 10 of 30; in general max(5, n/3) coins), then filled up to 5 with the strongest coins not yet held. Shorts are the mirror image from the weakest end.
+
+SIZE of a sub-book: weights inside each side proportional to 1/SD; long side = short side in dollars. Scale so that these weights applied to the last 60 daily returns would have had 25% yearly volatility (square root of the mean squared daily result x 365), gross at most 2x. Then multiply by (0.5 + 0.5 x share of BTC's 20, 50, 100 and 200-day averages that lie below the BTC close): full size in an uptrend, half size in a full downtrend. The weights stay fixed until the same weekday next week.
+
+ORDERS: every day add up the seven sub-books. Change a position only if it is new, closed, changes sides, or differs from its target by 20% or more of the larger of the two.
+
+EXITS: normal exit = the coin leaves the lists. Every short also has a stop order 40% above its average entry price; after a stop that coin is not traded for 7 days. No stop on longs.
+
+COSTS IN THE TEST: lib.cost one way (0.05% fee + 0.01-0.12% slippage by volume); stops fill at the worst of stop price, that hour's open and the next hour's open, plus 0.5% extra; funding paid or received at every payment; a coin that stops trading is closed at its last close, 1% worse. Interest on the collateral is not counted. No taxes.

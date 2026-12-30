@@ -1,0 +1,25 @@
+NOVEMBER 1-8
+every coin, first moment, h300     all 4000: 3 s -9.7% 10 s -9.9% won 19% | price ok 2673: 3 s -19.8% 10 s -18.7% won 15% | price doubtful 1245: 3 s +12.3% 10 s +9.3% won 28%
+every coin, first moment, h600     all 4000: 3 s -12.5% 10 s -12.8% won 14% | price ok 2673: 3 s -24.4% 10 s -23.2% won 11% | price doubtful 1245: 3 s +13.5% 10 s +9.6% won 22%
+rules2 vis_3_-1_3 #1 h600          all 10: 3 s -16.3% 10 s -19.3% won 20% | price ok 7: 3 s -23.5% 10 s -25.3% won 14% | price doubtful 3: -
+rules2 vis_3_-1_6 #1 h600          all 14: 3 s -3.9% 10 s -0.8% won 50% | price ok 11: 3 s -3.9% 10 s -1.2% won 55% | price doubtful 3: -
+rules2 vis_3_-1_15 #1 h600         all 55: 3 s -1.7% 10 s -2.1% won 47% | price ok 46: 3 s -3.9% 10 s -4.2% won 48% | price doubtful 9: 3 s +9.6% 10 s +8.9% won 44%
+rules2 all_3_-1_6 #1 h600          all 19: 3 s -8.6% 10 s -7.2% won 32% | price ok 16: 3 s -6.8% 10 s -8.3% won 31% | price doubtful 3: -
+rules3 vis_3_-1_6 #1 h600          all 64: 3 s +2.8% 10 s +3.3% won 31% | price ok 36: 3 s +2.0% 10 s +1.1% won 28% | price doubtful 28: 3 s +3.9% 10 s +6.1% won 36%
+rules3 vis_3_-1_15 #1 h300         all 201: 3 s +7.5% 10 s +1.9% won 37% | price ok 75: 3 s -0.7% 10 s -2.0% won 47% | price doubtful 121: 3 s +12.8% 10 s +4.4% won 31%
+rules4 vis_3_-1_6 #1 h600          all 12: 3 s -7.6% 10 s -3.8% won 50% | price ok 11: 3 s -8.9% 10 s -4.8% won 45% | price doubtful 1: -
+rules4 vis_3_-1_15 #1 h600         all 98: 3 s -3.6% 10 s -4.0% won 30% | price ok 48: 3 s +1.3% 10 s -0.6% won 46% | price doubtful 48: 3 s -8.7% 10 s -7.6% won 15%
+model recipe 1, 20 a day, h300     all 193: 3 s -19.3% 10 s -20.0% won 34% | price ok 121: 3 s -23.8% 10 s -25.2% won 29% | price doubtful 72: 3 s -11.8% 10 s -11.2% won 43%
+model recipe 1, 20 a day, run      all 193: 3 s -9.6% 10 s -10.3% won 36% | price ok 121: 3 s -6.9% 10 s -10.3% won 37% | price doubtful 72: 3 s -14.2% 10 s -10.3% won 33%
+model recipe 1, 50 a day, h300     all 416: 3 s -13.9% 10 s -11.7% won 36% | price ok 247: 3 s -14.2% 10 s -12.7% won 36% | price doubtful 169: 3 s -13.4% 10 s -10.2% won 37%
+model recipe 1, 50 a day, run      all 416: 3 s -10.7% 10 s -10.6% won 32% | price ok 247: 3 s -8.8% 10 s -8.6% won 34% | price doubtful 169: 3 s -13.6% 10 s -13.5% won 29%
+model recipe 3, 20 a day, h300     all 192: 3 s +62.6% 10 s +52.7% won 60% | price ok 14: 3 s -1.6% 10 s -6.0% won 43% | price doubtful 177: 3 s +68.3% 10 s +57.9% won 62%
+model recipe 3, 20 a day, run      all 192: 3 s +27.4% 10 s +20.0% won 57% | price ok 14: 3 s +0.8% 10 s -0.3% won 36% | price doubtful 177: 3 s +29.9% 10 s +21.9% won 59%
+OLDER 28 DAYS
+every coin, first moment, h300     all 4000: 3 s -18.6% 10 s -16.9% won 17% | price ok 3587: 3 s -18.3% 10 s -16.5% won 17% | price doubtful 373: 3 s -21.8% 10 s -21.4% won 19%
+every coin, first moment, h600     all 4000: 3 s -21.7% 10 s -20.0% won 12% | price ok 3587: 3 s -21.2% 10 s -19.3% won 12% | price doubtful 373: 3 s -27.9% 10 s -26.7% won 13%
+rules2 vis_3_-1_3 #1 h600          all 29: 3 s -8.8% 10 s -5.4% won 38% | price ok 24: 3 s -11.0% 10 s -8.4% won 33% | price doubtful 5: 3 s +1.5% 10 s +8.6% won 60%
+rules2 vis_3_-1_6 #1 h600          all 43: 3 s -6.7% 10 s -4.8% won 37% | price ok 33: 3 s -15.2% 10 s -13.9% won 30% | price doubtful 10: 3 s +21.4% 10 s +25.3% won 60%
+rules2 vis_3_-1_15 #1 h600         all 105: 3 s +0.9% 10 s +2.6% won 42% | price ok 80: 3 s -3.1% 10 s -1.6% won 41% | price doubtful 25: 3 s +14.0% 10 s +15.9% won 44%
+rules4 vis_3_-1_6 #1 h600          all 36: 3 s -13.3% 10 s -13.0% won 33% | price ok 31: 3 s -16.9% 10 s -17.7% won 29% | price doubtful 5: 3 s +8.6% 10 s +16.5% won 60%
+rules4 vis_3_-1_15 #1 h600         all 202: 3 s -3.9% 10 s -1.8% won 46% | price ok 181: 3 s -4.0% 10 s -1.1% won 48% | price doubtful 21: 3 s -3.3% 10 s -8.7% won 33%

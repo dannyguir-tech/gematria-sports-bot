@@ -1,0 +1,56 @@
+November days 8 moments 416993 coins 36074 | coins with an impossible price path 829
+every coin at its first moment, all: 36032 trades (4504.0/day) h300 3 s -7.4% [-9.7,-4.9] 10 s -7.8% won 20% lost half 17% without best 1% -13.6% green days 0/8
+every coin at its first moment, without impossible paths: 35206 trades (4400.8/day) h300 3 s -13.7% [-15.0,-12.0] 10 s -13.4% won 19% lost half 18% without best 1% -17.8% green days 0/8
+every coin at its first moment, all: 36032 trades (4504.0/day) h600 3 s -10.0% [-12.0,-7.3] 10 s -10.3% won 16% lost half 22% without best 1% -16.8% green days 0/8
+every coin at its first moment, without impossible paths: 35206 trades (4400.8/day) h600 3 s -17.8% [-19.2,-15.9] 10 s -17.4% won 14% lost half 23% without best 1% -22.7% green days 0/8
+--- 2a (chosen Aug 13 - Oct 7)
+    rules2 vis_3_-1_3 #1 vtot>=6.16 & devb>=0.3283 & net300>=0.4729 & bunL>=0.1309 & devsold>=0.9958 & snpL<0.8751 | picks with an impossible path 0 of 10
+      all: 10 trades (1.2/day) h600 3 s -16.3% [-32.6,-6.6] 10 s -19.3% won 20% lost half 20% without best 1% -27.7% green days 0/4
+      without them: 10 trades (1.2/day) h600 3 s -16.3% [-33.9,-6.4] 10 s -19.3% won 20% lost half 20% without best 1% -27.7% green days 0/4
+      best 100 lists together: all 0.9/day 3 s -7.5% 10 s -8.3% | without -11.8% / -12.8% | lists above zero 15% / 6%
+    rules2 vis_3_-1_6 #1 vtot>=6.16 & devb>=0.3283 & bunL>=0.1309 & v15>=2.664 & hg300>=49 & bs60>=0.4093 | picks with an impossible path 0 of 14
+      all: 14 trades (1.8/day) h600 3 s -3.9% [-15.5,+5.2] 10 s -0.8% won 50% lost half 7% without best 1% -9.3% green days 2/6
+      without them: 14 trades (1.8/day) h600 3 s -3.9% [-16.2,+5.3] 10 s -0.8% won 50% lost half 7% without best 1% -9.3% green days 2/6
+      best 100 lists together: all 1.6/day 3 s -3.4% 10 s -1.9% | without -4.0% / -2.4% | lists above zero 26% / 26%
+    rules2 vis_3_-1_15 #1 vtot>=6.16 & devb>=0.3283 & n15>=2.944 & sellr<1.122 & xl>=0.7349 & acc2>=0.5253 | picks with an impossible path 2 of 55
+      all: 55 trades (6.9/day) h600 3 s -1.7% [-14.9,+9.9] 10 s -2.1% won 47% lost half 13% without best 1% -3.4% green days 3/8
+      without them: 53 trades (6.6/day) h600 3 s -3.4% [-16.7,+9.4] 10 s -3.7% won 45% lost half 13% without best 1% -5.2% green days 3/8
+      best 100 lists together: all 7.2/day 3 s -2.7% 10 s -3.1% | without -4.5% / -4.7% | lists above zero 1% / 0%
+--- 2a with wallet history
+    rules2 all_3_-1_6 #1 dh_pk>=2.637 & devnow>=0.1485 & bigsell>=0.08439 & b_sum<0.1708 & b_ho>=2.345 & t_ln>=0.9575 | picks with an impossible path 0 of 19
+      all: 19 trades (2.4/day) h600 3 s -8.6% [-41.6,+29.0] 10 s -7.2% won 32% lost half 47% without best 1% -17.6% green days 2/5
+      without them: 19 trades (2.4/day) h600 3 s -8.6% [-41.6,+25.9] 10 s -7.2% won 32% lost half 47% without best 1% -17.6% green days 2/5
+      best 100 lists together: all 2.4/day 3 s -8.2% 10 s -6.1% | without -9.5% / -7.3% | lists above zero 3% / 0%
+--- 2b (practice and older days together)
+    rules3 vis_3_-1_6 #1 age>=7.784 & ret60>=0.3013 & ret_first>=1.348 & v300<4.627 & vtot>=5.056 & mc<5.788 | picks with an impossible path 9 of 64
+      all: 64 trades (8.0/day) h600 3 s +2.8% [-2.1,+8.1] 10 s +3.3% won 31% lost half 11% without best 1% +0.1% green days 5/8
+      without them: 55 trades (6.9/day) h600 3 s -3.0% [-10.4,+4.6] 10 s -2.6% won 27% lost half 13% without best 1% -6.3% green days 3/8
+      best 100 lists together: all 8.4/day 3 s +3.0% 10 s +3.3% | without +0.9% / +1.5% | lists above zero 86% / 59%
+    rules3 vis_3_-1_15 #1 circ>=0.7902 & acc2>=2 & net15>=0.08474 & ret60<1.072 & ub60<4.625 & bunL>=1.101e-05 | picks with an impossible path 78 of 201
+      all: 201 trades (25.1/day) h300 3 s +7.5% [+3.2,+12.4] 10 s +1.9% won 37% lost half 5% without best 1% +4.0% green days 7/8
+      without them: 123 trades (15.4/day) h300 3 s +3.9% [-4.5,+12.8] 10 s -1.3% won 43% lost half 8% without best 1% +0.4% green days 5/8
+      best 100 lists together: all 21.3/day 3 s +3.7% 10 s +1.5% | without +0.5% / -0.9% | lists above zero 86% / 46%
+--- 2c (first seconds allowed)
+    rules4 vis_3_-1_6 #1 vtot>=6.159 & devb>=0.3216 & n15>=3.584 & bunL>=0.1309 & v15>=2.618 & circ<0.7898 | picks with an impossible path 1 of 12
+      all: 12 trades (1.5/day) h600 3 s -7.6% [-15.9,-1.9] 10 s -3.8% won 50% lost half 0% without best 1% -10.4% green days 1/6
+      without them: 11 trades (1.4/day) h600 3 s -8.9% [-22.3,-1.9] 10 s -4.8% won 45% lost half 0% without best 1% -12.2% green days 1/6
+      best 100 lists together: all 1.4/day 3 s +0.3% 10 s +1.0% | without -0.0% / +0.7% | lists above zero 48% / 47%
+    rules4 vis_3_-1_15 #1 vtot>=6.159 & dd>=0.9825 & acc2>=2.083 & bunN<0.01694 & ret15<0.9498 & medb>=0.09419 | picks with an impossible path 32 of 98
+      all: 98 trades (12.2/day) h600 3 s -3.6% [-6.4,+0.1] 10 s -4.0% won 30% lost half 11% without best 1% -4.9% green days 2/8
+      without them: 66 trades (8.2/day) h600 3 s -2.1% [-7.9,+5.7] 10 s -3.5% won 44% lost half 14% without best 1% -4.1% green days 4/8
+      best 100 lists together: all 12.1/day 3 s -3.5% 10 s -4.2% | without -4.2% / -5.0% | lists above zero 3% / 1%
+--- model, recipe 1
+   model 20 a day | picks with an impossible path 16 of 193 | per day [0, 64, 34, 31, 2, 27, 22, 13]
+      all: 193 trades (24.1/day) h300 3 s -19.3% [-29.2,-10.6] 10 s -20.0% won 34% lost half 43% without best 1% -21.3% green days 1/7
+      without them: 177 trades (22.1/day) h300 3 s -23.4% [-33.8,-13.4] 10 s -25.2% won 31% lost half 46% without best 1% -25.6% green days 0/7
+      all: 193 trades (24.1/day) h600 3 s -22.4% [-34.0,-11.1] 10 s -20.5% won 34% lost half 50% without best 1% -24.4% green days 0/7
+      without them: 177 trades (22.1/day) h600 3 s -27.3% [-41.0,-12.6] 10 s -27.7% won 32% lost half 54% without best 1% -29.6% green days 0/7
+      all: 193 trades (24.1/day) run 3 s -9.6% [-13.3,-5.9] 10 s -10.3% won 36% lost half 9% without best 1% -10.9% green days 0/7
+      without them: 177 trades (22.1/day) run 3 s -9.1% [-13.0,-5.7] 10 s -11.7% won 37% lost half 8% without best 1% -10.5% green days 0/7
+   model 50 a day | picks with an impossible path 51 of 416 | per day [1, 100, 82, 74, 12, 37, 65, 45]
+      all: 416 trades (52.0/day) h300 3 s -13.9% [-18.2,-7.2] 10 s -11.7% won 36% lost half 38% without best 1% -15.8% green days 2/8
+      without them: 365 trades (45.6/day) h300 3 s -18.8% [-23.6,-12.0] 10 s -16.9% won 34% lost half 42% without best 1% -21.1% green days 1/8
+      all: 416 trades (52.0/day) h600 3 s -16.6% [-21.0,-11.1] 10 s -13.6% won 35% lost half 44% without best 1% -18.5% green days 1/8
+      without them: 365 trades (45.6/day) h600 3 s -21.9% [-29.2,-13.5] 10 s -20.1% won 33% lost half 49% without best 1% -24.2% green days 1/8
+      all: 416 trades (52.0/day) run 3 s -10.7% [-14.7,-6.3] 10 s -10.6% won 32% lost half 8% without best 1% -11.9% green days 1/8
+      without them: 365 trades (45.6/day) run 3 s -11.5% [-15.1,-6.8] 10 s -11.5% won 33% lost half 8% without best 1% -12.8% green days 1/8

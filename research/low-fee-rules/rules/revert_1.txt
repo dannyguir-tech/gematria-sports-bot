@@ -1,0 +1,15 @@
+Rule 1: crash bids renewed every hour (needs a small program)
+
+MARKET: Binance USDT-margined perpetual futures, all listed coins, long only. All times UTC. Account = USDT set aside; it sits in cash almost all the time.
+
+LIST OF THE DAY (made at 00:00, valid 24 hours): for every perpetual add up the USDT volume of each of the last 30 full days (day without trading = 0) and take the median of the 30 numbers. Keep the 20 coins with the highest median, and only those with a median of at least $5M.
+
+EVERY FULL HOUR t, directly after candle t-1 closed, in this order: (1) sell at market everything bought during hour t-1 (test price = open of hour t). (2) Cancel all old bids. (3) E = account value in USDT after these sales. Take each of the 20 coins. Skip it for this hour if its USDT volume of the last 24 hours (hours t-24 to t-1) is 8 times its 30-day median or more, or if hour t-1 has no price. Otherwise place 3 limit BUY orders at 8%, 12% and 18% below the close of hour t-1, each for E/60 USDT (E/20 per coin). The share of skipped coins stays in cash. All bids together are never more than 1 x E (if something could not be sold, its value is deducted first).
+
+FILL: a bid counts as filled only if the low of hour t is at or below bid x 0.9995. Price = the bid, or the open of hour t if that is already lower. Fee 0.02%.
+
+EXIT: only the market sale at the next full hour. No stop, no target, no short. If a coin only pauses: sell at its first open after the pause. If it stopped trading for good: last close minus 1%.
+
+COSTS: sale = 0.05% fee + slippage by the 30-day median volume (0.01% from $500M, 0.03% from $100M, 0.06% from $20M, 0.12% from $5M). The funding rate stamped at the hour of the sale is paid or received.
+
+DAY RESULT: account value at 00:00 after the sales of that hour, divided by the same value 24 hours earlier, minus 1.

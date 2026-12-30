@@ -1,0 +1,16 @@
+Once a week by hand (Monday): strong against weak with 10 positions, plus BTC and ETH in spot while they are above their averages
+
+WHEN: every Monday 00:00 UTC with data up to Sunday 23:59 UTC. Nothing is done on other days except the resting stop orders. On the first day the account is built from the list of the last Monday.
+
+PART A (futures): the Monday sub-book of rule 1, with all the money instead of 1/7.
+- Universe: USDT perpetuals that are coins (same name list as rule 1, and at least 10% of the last 28 days' volume on Saturday+Sunday), listed 60 days or more, 30-day median daily volume at least $20M, of these the 30 with the highest median volume; fewer than 15 = no position.
+- Strength: mean percentile rank of 8 numbers, for n = 7, 14, 28, 56 days: log return over n days divided by the 30-day standard deviation, and the place of the last close between the lowest low and highest high of the last n days.
+- Selection: long 5, short 5. Keep a long while it is in the strongest third and a short while it is in the weakest third, then fill up with the strongest / weakest coins not yet held.
+- Size: weights inside each side proportional to 1/volatility (30-day, yearly, at least 20%), long side = short side in dollars, scaled so that these weights would have had 20% yearly volatility over the last 60 days, gross at most 1.5x, times (0.5 + 0.5 x share of BTC's 20/50/100/200-day averages that lie below its close).
+- Stop: every short has a resting stop order 40% above its average entry price; a stopped coin is not traded for 7 days. No stop on longs.
+
+PART B (spot, nothing borrowed): BTC gets 20% of the money x the share of its own 20/50/100/200-day averages that lie below its price (0, 5, 10, 15 or 20% of the money). ETH gets the same, using its own averages. The rest (at least 60%) stays in dollars as collateral for part A.
+
+ORDERS: on Monday change a position only if it is new, closed, changes sides, or differs from its target by 20% or more of the larger of the two.
+
+COSTS IN THE TEST: as in rule 1; spot 0.10% fee plus slippage by lib.cost.

@@ -1,0 +1,13 @@
+Rule 1: short the 5 youngest fading coins, long ETH against them (daily)
+
+UNIVERSE: every Binance USDT perpetual on a crypto coin, from 24 to 1440 hours after its first hour of trading. Coins already trading in the first 72 hours of the data are not new. A symbol that comes back after a stop counts as new again, unless the pause was shorter than 100 hours. Never traded: stocks, funds, metals, currencies, stablecoins, index products (name list in the script), and anything whose v7 (below) is under 3% a day.
+SIGNAL, once a day at 14:00 UTC, using data up to the close of the 13:00 hour (missing hours: carry the last close forward):
+- m7 = last close / close 168 hours earlier - 1. For younger coins, divide by the close of their very first hour. Wanted: m7 above -25% and not above 0.
+- v7 = sqrt(mean of the squared hourly log returns of the last 168 hours, or since the first hour) x sqrt(24).
+- dv = median of the 24-hour USDT volumes counted back from now, up to 30 blocks, only since listing. Wanted: at least 5 million USDT.
+Of all coins that qualify, take the 5 youngest (same age: higher dv first).
+SIZE: short each with min(10%, 0.5% / v7) of the account (v7 as a fraction, so 10% a day gives 5%).
+HEDGE: long ETHUSDT perpetual for the same USDT amount as all shorts together.
+TRADES: market orders at the open of the 14:00 hour. Close what is no longer among the five, open what is new. Correct an existing short only when it is 25% or more away from its wanted size, and the ETH only when it is more than 25% away from the total of the shorts (sell all ETH when no short is left). If a coin has no price in that hour, leave its position as it is.
+STOP: buy stop on each short at 2 x its average entry price (fill = the worse of stop and next hourly open, plus slippage), then no new short in that coin for 24 hours.
+COSTS: lib.cost by dv on every order (0.05% fee + slippage), ETH by its own volume, funding on both sides every time it is due. A coin that stops trading is bought back 1% above its last close. Liquidation is checked every hour with all shorts at their high and ETH at its low.

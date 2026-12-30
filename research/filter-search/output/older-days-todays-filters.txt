@@ -1,0 +1,26 @@
+days 28 2025-11-19 2026-05-16
+--- verdict of the script at a VolTrak-like call (100 holders, $10K cap, $10K in 5 min)
+every call                                    10065 trades  359.5/day | bot 3 s: 5 min  -14.8% 10 min  -19.6% [-21.5,-17.6] | 10 s: 5 min  -15.2% 10 min  -19.7% runner   -9.3% steady   -7.2% | won 30% lost half 48% green 0%
+  avoid / team                                   30 trades    1.1/day | bot 3 s: 5 min  +28.2% 10 min  +28.6% [-20.4,+91.8] | 10 s: 5 min  +26.2% 10 min  +25.4% runner  +21.5% steady  +22.8% | won 37% lost half 20% green 25%
+  clear / clear                                6268 trades  223.9/day | bot 3 s: 5 min  -12.4% 10 min  -16.3% [-18.6,-14.1] | 10 s: 5 min  -12.4% 10 min  -16.3% runner   -8.5% steady   -6.9% | won 32% lost half 44% green 0%
+  clear / low                                   507 trades   18.1/day | bot 3 s: 5 min   -7.6% 10 min   -7.6% [-13.3,-2.5] | 10 s: 5 min   -7.4% 10 min   -7.6% runner   -6.3% steady   -6.2% | won 37% lost half 25% green 25%
+  dump / team                                    23 trades    0.8/day | bot 3 s: 5 min  +18.6% 10 min  +45.2% [-54.5,+295.9] | 10 s: 5 min  +16.4% 10 min  +43.2% runner  +76.4% steady   -1.5% | won 30% lost half 52% green 14%
+  wait / crash                                 3095 trades  110.5/day | bot 3 s: 5 min  -22.0% 10 min  -29.6% [-35.5,-23.3] | 10 s: 5 min  -23.1% 10 min  -29.9% runner  -12.3% steady   -8.2% | won 26% lost half 59% green 4%
+  wait / quiet                                  142 trades    5.1/day | bot 3 s: 5 min   -9.7% 10 min  -11.2% [-25.7,+7.1] | 10 s: 5 min   -9.0% 10 min  -10.2% runner  -10.6% steady  -12.1% | won 10% lost half 28% green 14%
+  crash odds 0-30%                              507 trades   18.1/day | bot 3 s: 5 min   -7.6% 10 min   -7.6% [-13.0,-2.7] | 10 s: 5 min   -7.4% 10 min   -7.6% runner   -6.3% steady   -6.2% | won 37% lost half 25% green 25%
+  crash odds 30-50%                            2938 trades  104.9/day | bot 3 s: 5 min   -8.1% 10 min  -11.9% [-15.1,-8.8] | 10 s: 5 min   -8.4% 10 min  -12.2% runner   -8.2% steady   -7.0% | won 33% lost half 40% green 11%
+  crash odds 50-70%                            2136 trades   76.3/day | bot 3 s: 5 min  -13.7% 10 min  -17.1% [-20.4,-13.5] | 10 s: 5 min  -13.8% 10 min  -16.8% runner   -8.0% steady   -6.8% | won 33% lost half 45% green 4%
+  crash odds 70-85%                            2420 trades   86.4/day | bot 3 s: 5 min  -24.5% 10 min  -31.5% [-34.8,-28.3] | 10 s: 5 min  -24.2% 10 min  -30.9% runner  -12.7% steady   -7.9% | won 27% lost half 60% green 0%
+  crash odds 85-101%                           1922 trades   68.6/day | bot 3 s: 5 min  -16.6% 10 min  -23.1% [-32.7,-13.8] | 10 s: 5 min  -18.5% 10 min  -24.0% runner   -9.0% steady   -7.2% | won 27% lost half 55% green 18%
+  grade AVOID                                    53 trades    1.9/day | bot 3 s: 5 min  +24.0% 10 min  +35.8% [-19.8,+117.2] | 10 s: 5 min  +21.9% 10 min  +33.1% runner  +45.3% steady  +12.2% | won 34% lost half 34% green 21%
+  grade CLEAN                                  6775 trades  242.0/day | bot 3 s: 5 min  -12.0% 10 min  -15.7% [-17.8,-13.6] | 10 s: 5 min  -12.0% 10 min  -15.6% runner   -8.4% steady   -6.9% | won 33% lost half 43% green 0%
+  grade RISKY                                  3237 trades  115.6/day | bot 3 s: 5 min  -21.4% 10 min  -28.8% [-34.7,-22.4] | 10 s: 5 min  -22.5% 10 min  -29.0% runner  -12.2% steady   -8.3% | won 25% lost half 57% green 7%
+--- paper bot rules
+  any active coin, first moment               24750 trades  883.9/day | bot 3 s: 5 min  -15.4% 10 min  -20.5% [-21.6,-19.5] | 10 s: 5 min  -15.3% 10 min  -20.2% runner  -12.8% steady  -10.0% | won 28% lost half 50% green 0%
+  any active coin, random moment              24750 trades  883.9/day | bot 3 s: 5 min  -36.2% 10 min  -42.0% [-42.9,-41.0] | 10 s: 5 min  -34.1% 10 min  -39.8% runner  -28.1% steady  -23.7% | won 13% lost half 60% green 0%
+  BOT SAYS BUY                                 2542 trades   90.8/day | bot 3 s: 5 min  -10.1% 10 min  -11.0% [-13.7,-8.2] | 10 s: 5 min  -10.0% 10 min  -11.0% runner  -12.0% steady  -10.6% | won 32% lost half 34% green 14%
+--- Scan tab
+  coin passes the list filter                 64905 trades 2318.0/day | bot 3 s: 5 min  -20.3% 10 min  -24.0% [-25.2,-22.8] | 10 s: 5 min  -19.3% 10 min  -22.9% runner  -14.4% steady  -11.6% | won 16% lost half 34% green 0%
+  STRONG alert                                53761 trades 1920.0/day | bot 3 s: 5 min  -20.0% 10 min  -24.1% [-25.5,-22.8] | 10 s: 5 min  -19.0% 10 min  -23.1% runner  -14.4% steady  -11.5% | won 17% lost half 40% green 0%
+  STRONG alert, coin 60 s or older            13795 trades  492.7/day | bot 3 s: 5 min   -9.3% 10 min  -12.2% [-14.2,-10.3] | 10 s: 5 min   -9.2% 10 min  -12.2% runner  -10.3% steady   -8.3% | won 28% lost half 31% green 0%
+  STRONG alert, score 8 or more               26939 trades  962.1/day | bot 3 s: 5 min  -17.7% 10 min  -21.3% [-23.0,-19.8] | 10 s: 5 min  -16.9% 10 min  -20.5% runner  -13.8% steady  -11.2% | won 19% lost half 37% green 0%
