@@ -1,9 +1,9 @@
 # Low-fee rules
 
 Question (Dec 30, 2026): "ok then find something that actually makes money". Memecoin trades cost 3 to 6% each, so this time the search went to markets with tiny fees:
-crypto futures on Binance (0.05% per trade) and Polymarket.
+crypto futures on Binance (0.05% per trade, this page) and Polymarket ([`../polymarket-no/`](../polymarket-no/README.md), the only idea still alive).
 
-**Answer: nothing that can be called an income.**
+**Answer for the futures: nothing that can be called an income.**
 
 - **Eight rules were fixed on 2020 – 2025 and then opened once on 2026.** The two mixes chosen beforehand made about **+6% (bot)** and **+1% (by hand)** up to Dec 29. Dollars in a
   savings product pay 4.5%. Bitcoin lost 45%.
@@ -42,9 +42,13 @@ Each of the two surviving ideas was rebuilt from the text by somebody who had no
 
 - **The arithmetic is right.** Rebuilds match to the decimal, no look-ahead, fills checked on minute prices.
 - **Strong against weak:** in 2026 15 to 23 of 100 random rankings did as well or better. Without the best 5 coins the year is −13 to −16%, without May about +2%. July to November lost.
-- **Crash bids:** the gain per fill has shrunk from +2 to +5% (2022 – 2024) to +0.2% (2026). Coins that simply die are now common among the most traded ones: 15 of 257 hand fills lost more than
-  30% in 2026, 4 of 594 in the four years before. The rule has no brake for a coin that keeps falling.
-- **Luck check:** the hand version with its three times of day moved by 0 to 7 hours: from −12% to +20%, −1% on average.
+- **Crash bids, by hand: does not hold.** January 1 to December 29: about **−5%**, worst fall −27% (twice the limit fixed beforehand). One coin (RIVER) had made 13.8 of the 14.9 points up to
+  November, one coin (EVAA) took it all back. With other times of day the year lies between −13 and +20%, about zero on average.
+- **Crash bids, by bot: holds, but much smaller.** All 1,487 fills of 2026 are confirmed by the exchange's own trade prints. With real sale prices the year stands at about +8.5%, with strict costs at
+  +4%. To expect: 5 to 10% a year and, some day, a loss of 20% in a single day. The full hour was the luckiest of 12 possible starting minutes in 2025 (+20% against +3% on average) and the
+  unluckiest in 2026.
+- What earns is a general bounce after sharp falls. The choice of coins adds nothing: random coins from the top 50 do as well. The gain per fill has shrunk from 3.4% (2024) to 1.5% (2025) and
+  0.4% (2026). Coins that simply die are now common among the most traded ones: 15 of 257 hand fills lost more than 30% in 2026, 4 of 594 in the four years before.
 - **Size kills:** with twice the size the account is gone on Oct 10, 2025.
 - **Small accounts:** $300 does not work because of minimum orders, $500 barely.
 

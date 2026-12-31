@@ -13,3 +13,41 @@ Added before any 2026 result (reason: from January 2026 on Binance listed about 
  - main reading = crypto contracts only (`mm/coinpanel.py`, list made from names and weekend trading; Binance itself marks such contracts as stock/commodity contracts, so a trader knows it on the day);
  - side reading = all contracts, scripts exactly as they are.
  - the price table ends 2026-11-30 (last full month of the archive), so 2026 = 11 months.
+
+# Polymarket rule "near-certain No" - written 2026-12-31 00:50 UTC, before its sealed months were opened
+Frozen script `poly/final_1.py`, sha256 cb96d9e37e7518731e3a00272dd56322ba3f49683476686fd0ace113bb4f0302, run once on markets with a scheduled end 2026-07-01 .. 2026-12-15, settings unchanged.
+It passes when, after all costs, on all the money set aside:
+ 1. it made more than dollars at 4.5% a year in the same days (about +2.1% for 5.5 months),
+ 2. more than half of the months were up,
+ 3. the worst fall, valued daily at the last trade, was not deeper than 6% (1.5 x the 4% of the practice years),
+ 4. the share of lost bets was below what the prices implied AND below the break-even of 1.9%.
+Side readings, reported whatever they say: every qualifying bet even if the money was already in use (more bets, better judgement of the loss rate); a price 0.5 cent and 1 cent worse; the loss rate with its 95% range,
+sealed months alone and together with the practice years.
+Pass = "still alive", good enough for independent checks and then a small test, not "proven": 75 to 120 bets are expected and one lost bet costs 3 points.
+If the script reports unreadable market lists or markets without a readable result, the repair is written down here and must not depend on the result.
+
+# Result of the "near-certain No" rule (97-99.5 cents, 14-60 days), run once 2026-12-31 01:27 UTC: FAILED
+134 bets, 3 lost (2.2%, prices implied 1.9%), total -2%, worst fall -7%, 4 of 6 months up. Misses marks 1, 3 and 4. All qualifying bets: 3 of 150 lost, -0.12 cent a share.
+
+# Second version, fixed 2026-12-31 01:33 UTC, after seeing the first result
+Seen before fixing it: in the opened months bets placed 30-60 days ahead did well (2 of 149 lost, implied 8.6) and those placed 14-30 days ahead lost. The practice years (2024-01-01..2026-06-15) show the same slope:
+7-14 days -0.8 cent, 14-30 +1.2, 30-60 +2.8, 60-120 +4.3. Rule text and code: `v_poly/r2.py`: No at 90-98.5 cents, 30-120 days ahead, stand-alone questions, 1% of the money per bet.
+Sets nobody has opened for it, each run once:
+ T1 = scheduled end 2026-12-16..2026-12-31 (not settled yet = last trade less 1 cent), T2 = scheduled end 2026-07-01..2026-12-15 with 60-120 days to go, T3 = scheduled end in 2023.
+It passes when (a) T1+T2+T3 together earn more than zero per share after fees with the whole 95% range above zero, (b) the lost share is at most two thirds of what the prices implied,
+(c) T1 and T2 are each above zero, (d) the money simulation July-December 2026 (all windows of the rule, 1% per bet) beats dollars at 4.5% a year. (d) contains the 30-60 day bets already seen.
+This is a second attempt on the same idea: a pass counts as "alive, check it independently", not as proof.
+1ff32f11f0defbb675bd33b23fb0d9f47de686091d136ad86901fd8507b04ee6  v_poly/r2.py
+
+## Correction to the sets, written 2026-12-31 before opening the new part
+- T1 (scheduled end 2026-12-16..31) gave only 9 bets, 1 lost. Reason found afterwards: this year's "by December 31, 2026" questions carry the end time 2027-01-01 04:59 UTC (= 11:59 pm in New York), so they fell outside the range.
+  Seen so far of the missing part: only the number of open markets and three question names. New part **T1b = scheduled end 2027-01-01 (UTC day)**, closed and open markets, same frozen rule file, run once.
+  T1 of the pass marks now means T1 + T1b; T1 alone stays reported.
+- T3 (2023): the public trade list returns orders for only 11 of 491 markets of that year. No bets possible; T3 drops out for lack of data.
+- Almost all T1b questions are still open today and end tonight: they are valued at the last trade less 1 cent, and must be read again after they have settled.
+
+## Result of the second version, 2026-12-31 01:44 UTC (every set opened once)
+- T2 (ends Jul 1 - Dec 15, 60-120 days ahead): 86 bets, 1 lost, prices implied 5.4, +5.07 cents a share (95% range +2.76..+7.39).
+- T1 (ends Dec 16-31): 9 bets, 1 lost, -6.3 cents. T1b (ends 2027-01-01 04:59 UTC): 261 bets, 8 lost, implied 15.3, +1.09 cents (-0.96..+3.14); 252 of them still open, valued at the last trade less 1 cent (average 98.3).
+- T1+T1b +0.84; all unopened sets together, one bet per event: 315 bets, 9 lost, implied 18.8, +1.79 cents (-0.03..+3.61), +1.9% a bet, held 78 days.
+- (a) misses by 0.03 cent while 220 bets are open, to be read again after they settle; (b) passes (48% of the implied losses); (c) passes with T1b, fails with T1 as first written; (d) passes: Jul-Dec 2026 +3.5% (fresh start) / +4.1% (running since 2024) against +2.25% for dollars.

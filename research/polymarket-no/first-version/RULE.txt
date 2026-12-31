@@ -1,0 +1,40 @@
+Near-certain No (97-99.5 cents, 2-8 weeks before the end, stand-alone questions)
+
+UNIVERSE: all Polymarket markets, protocol v1 and v2, closed and open (gamma /markets/keyset), that meet every condition: outcomes exactly Yes/No; negRisk false (not part of a multi-candidate event); category geopolitics/world, politics, culture, tech or other. The category comes from feeType. If feeType is empty, use the first matching tag in this order: mentions, weather, geopolitics, elections, politics, crypto, crypto-prices, economy, pop-culture, finance/stocks/equities, tech, ai, world, otherwise 'other'. A politics market that also has the elections tag counts as elections. Sports, esports, crypto, finance, weather, economy, elections and mentions are left out. The market must be listed at least 14 days before its scheduled end (endDate) and must be the only market of its event with that end date among those listed at the decision time. Lists such as 'who will X talk to in November' are out; ladders with different end dates stay in. Final volume below 300 shares is skipped (such markets can never qualify).
+
+SIGNAL: once a day at 14:00 UTC, using only trades with a time stamp up to 14:00 and only taker orders of at least $100. Needed: at least 3 such orders and $300 in total so far (dollars = shares x price of the side the taker ends up holding); 14 <= days to the scheduled end < 60; the last price p at which a taker got No (bought No at p, or sold Yes at 1-p) is at most 48 hours old and 0.97 <= p < 0.995.
+
+ORDER: limit order to buy No at L = p + 1 tick (0.1 cent at these prices; no order if L >= 1), valid 24 hours. In the test it counts as filled only if, after the decision, a taker buys No at L or cheaper, or a taker sells No strictly below L. A filled order always pays the full L plus the taker fee. Not filled: cancel and decide again the next day. One order per event and day (the event's market with the most dollars traded so far) and one bet per event ever.
+
+SIZE: 3% of the settled money (start money plus realised results) per bet. Skip the bet when free cash is too small, so at most 33 bets are open.
+
+EXIT: hold to settlement, no stop. No pays $1, Yes pays $0, a void pays $0.50. The money can be used again one day after settlement.
+
+COSTS: taker fee per share = rate x p x (1-p), with rate 0 for geopolitics, 0.01 for politics and culture, 0.05 for tech and other (fee fields of the API, read 2026-12-30). Resting orders pay no fee, but the test always charges the taker fee. Not included: deposit/withdrawal cost, taxes.
+
+RESULT SERIES: net result booked on the settlement day, on all the money set aside. Results settled before the range starts are booked on its first day. Unsettled markets are valued at the last trade less 1 cent on the day of the run.
+
+SEALED RUN (start in the background, estimated 15-60 minutes): /work/venv/bin/python -I /work/mm/poly/final_1.py 2026-07-01 2026-12-15 . If it stops because the data host refuses requests, start it again; finished downloads are kept. Look at the line 'contents of the lists read in this run': more than a handful of UNREADABLE or 'WITHOUT a readable result' means the data format changed and the run cannot be trusted. Compare the lost bets with what the prices implied, not only the return. Frozen script sha256 cb96d9e37e7518731e3a00272dd56322ba3f49683476686fd0ace113bb4f0302.
+
+Practice result: All markets with a scheduled end 2024-01-01 to 2026-06-15 (whole population, not a sample: 7,230 usable markets, 3,717 events). Net on all the money set aside: +32% in total, 12.0% a year. Sharpe 2.7 booked at settlement, 2.5 valued daily at the last trade. Worst fall -3% (daily valuation -4%). 93% of months up, worst month -2.1%. By year: 2024 +6%, 2025 +14%, 2026 (5.5 months) +9%. 532 bets, median 20 a month. 1 bet lost, where the prices implied about 10; +1.77% per bet; 65% of the money in use on average. This includes luck: of all 920 qualifying bets 3 lost (prices implied 18), and two of those three were skipped only because the money was already in use. With average luck the result is about 11% a year.
+
+Robustness (practice): Research version of the same rule and markets, 12.8% a year from March 2024.
+Neighbours: 28 combinations of price band (96-98.5c up to 98-99.5c) and window (14-45, 14-60, 14-90, 21-60 days) all positive, 6.2 to 15.3% a year, Sharpe 1.7 to 3.4, worst fall 0 to -6%. Stake 1/2/4%: 5.8/9.4/16.6% a year.
+Without the 10 best days: 5.1% a year booked, 7.1% valued daily.
+Costs: fee doubled 12.6%; price 0.5c worse 9.1%; fee doubled plus 1c worse 5.7%.
+Timing: order one hour later 12.7%; decision at 02/08/20 UTC 10.1/11.7/11.8% (without the largest markets).
+Band and window picked every half-year only from earlier settled bets: 8.6 to 12.3% a year since July 2024.
+Markets downloaded only after the idea was found: 1 of 239 lost (prices implied 5), +1.7+-0.4c a share. With list events included: 5 of 366 (implied 7.4), +0.6+-0.6c, not significant.
+Without choosing categories or dropping lists (all independent Yes/No questions): 6 of 1,040 lost (implied 20), +1.3+-0.2c.
+Counting only orders of at least $300 or $1,000: 9.9% or 6.5% a year.
+If the true loss rate were 1.0%, 1.5% or 2% instead of 0.33%: about 8%, 4% or 0% a year.
+Eight random bets re-fetched from the public API all matched. The final code gives identical output on repeat runs. The paths only the sealed run uses (unsettled markets, losses before the start) were tested only with invented markets.
+
+Weak points named by its author: 1) This is selling insurance: a win earns about 1.8%, a loss costs the whole stake, so one loss eats about 55 wins. Break-even is a loss rate of 1.9%. Only 3 losses were ever observed, so the estimate rests on very few events.
+2) 80% of the bets settle on the 1st of a month, so each month is close to one draw. Up to 19 open bets were about Trump and 10 each about Israel/Iran and Russia/Ukraine. A shock month could cost 5-15%; the practice period did not contain one.
+3) Price band, stake, categories and the stand-alone filter were chosen after looking at practice data. In events with several markets on the same end date there is no edge (4 of 149 lost, prices implied 2.6), nor in multi-candidate events (4 of 265, implied 3.6).
+4) The edge is under 2 cents; prices 1 cent worse halve it.
+5) 13 practice markets were left out because they settled after the seal or had no settlement time. 10 of them were closed on 2026-07-01, 4-6 months late; how they settled was not looked at. A bet can be stuck that long.
+6) The sealed range is a weak test: roughly 75-120 bets, about five settlement dates, and the large group ending 2026-12-31 is not settled. With no loss expect +4 to +8% in 5.5 months; each loss takes off 3 points.
+7) Not included: disputed settlements, platform, legal and stablecoin risk, taxes, deposit costs.
+8) To disclose: an early wallet request without an end date showed me the result of one sealed esports market (not used). docs.polymarket.com is blocked here, so fee facts come from the API's fee fields and search-result excerpts; opening the documentation needs a change in the session's network settings.
