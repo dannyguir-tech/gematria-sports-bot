@@ -51,3 +51,11 @@ This is a second attempt on the same idea: a pass counts as "alive, check it ind
 - T1 (ends Dec 16-31): 9 bets, 1 lost, -6.3 cents. T1b (ends 2027-01-01 04:59 UTC): 261 bets, 8 lost, implied 15.3, +1.09 cents (-0.96..+3.14); 252 of them still open, valued at the last trade less 1 cent (average 98.3).
 - T1+T1b +0.84; all unopened sets together, one bet per event: 315 bets, 9 lost, implied 18.8, +1.79 cents (-0.03..+3.61), +1.9% a bet, held 78 days.
 - (a) misses by 0.03 cent while 220 bets are open, to be read again after they settle; (b) passes (48% of the implied losses); (c) passes with T1b, fails with T1 as first written; (d) passes: Jul-Dec 2026 +3.5% (fresh start) / +4.1% (running since 2024) against +2.25% for dollars.
+
+## Corrections by the checkers, 2026-12-31 02:32 UTC (four independent checks and a critic: "holds, but smaller")
+- **T2 was not unseen.** 70 of its 86 questions were in tables that had been read before the rule was fixed (all 70 won). It does not count as proof any more. The sentence "every set opened once" above is wrong for T2.
+- Deadlines June 16 - 30, 2026 were in no set at all; two checkers loaded them separately (50 bets, 2 lost, implied 3.2, +2.37 cents). They count as unseen.
+- Really unseen = June 16 - 30 + T1 + T1b, one bet per event: **318 bets, 11 lost, implied 19.1, +1.85 cents a share at the bids of Dec 31 (95% range -0.13..+3.84)**, +1.06 when open bets are valued at the last trade less 1 cent. 257 open.
+- The +3.5% of the "fresh start" hung on one refused bet (cash 0.00999... instead of 0.01); with it +2.5%. All money on July 1: +4.4%, at the bids +5.4%.
+- Final reading, fixed now, before the questions settle (`../polymarket-no/second-version/final_reading.py`, from Jan 2, 2027): on the 318 unseen bets (a) whole 95% range above zero, (b) lost at most two thirds of the implied,
+  (c) December deadlines above zero, (d) pot July - December above +2.25%. Whatever comes out, the expectation stays the critic's: about 6% a year (3 to 9), because that already leans on practice and unseen bets together.

@@ -1,0 +1,10 @@
+exec(open('/work/mm/v2_check/critic/k0.py').read())
+import re,datetime as dt
+src=open(V+'clean.py').read(); a=src.index('MO={'); b=src.index('opn={}'); exec(src[a:b])
+Q=pd.read_pickle(C+'clob_q.pkl'); R=pickle.load(open(C+'clob.pkl','rb')); n=lambda s: re.sub(r'\s+',' ',(s or '').strip())
+Q['cq']=[n(R[i].get('question')) for i in Q.market]; Q['sq']=Q.q.map(n); d=Q[Q.cq!=Q.sq]; print('question text differs between the two records:',len(d),'of',len(Q)); print(d[['why','sq','cq','no']].head(25).to_string(max_colwidth=85))
+Q['slug']=[R[i].get('market_slug') or '' for i in Q.market]; Q['cend']=[ts(R[i]['end_date_iso']) if R[i].get('end_date_iso') else np.nan for i in Q.market]
+Q['sd']=[qdate(s.replace('-',' '),e-90*86400) if s else None for s,e in zip(Q.slug,Q.end)]; Q['late']=(np.floor(Q.end/86400)-np.floor(Q.sd.astype(float)/86400)); x=Q[(Q.late.abs()>3)&(Q.late.abs()<330)]; print('end date and web address disagree by more than 3 days:',len(x),'| of these ended Yes',int((x.no<.5).sum())); y=x[x.no<.5]; print(y.assign(site=pd.to_datetime(y.end,unit='s').dt.date,copy=pd.to_datetime(y.cend,unit='s').dt.date,adr=pd.to_datetime(y.sd,unit='s').dt.date,closed=pd.to_datetime(y.close,unit='s').dt.date)[['sq','slug','site','copy','adr','closed','inwin','nsame']].to_string(max_colwidth=60))
+# questions that ended Yes, stand-alone, never inside the 30-120 day window because the end is close to the settlement: were they settled suspiciously near the stored end?
+z=Q[(Q.why=='yes')]; h=(z.end-z.close)/86400; print('ended Yes with a price signal:',len(z),'| settled more than 2 days before the stored end',int((h>2).sum()),'| stored end within 1 day after the settlement',int(((h>=-.2)&(h<=1)).sum()),'| stored end before the settlement',int((h<-.2).sum()))
+w=z[(h>=-.2)&(h<=1)&(z.nsame==1)]; print(w.assign(site=pd.to_datetime(w.end,unit='s').dt.strftime('%m-%d %H'),closed=pd.to_datetime(w.close,unit='s').dt.strftime('%y-%m-%d %H'))[['sq','site','closed','maxleft','minleft','inwin']].round(0).to_string(max_colwidth=75))

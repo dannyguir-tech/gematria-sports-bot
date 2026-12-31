@@ -1194,3 +1194,20 @@ Nothing in the script or the bot was changed for this.
   still come out round before believing a profit.
 
 If the Scan tab is touched again: either drop the 🔥 MOVING alert or replace its rule. Its score does not pick better coins.
+
+## 23. Something that makes money outside memecoins?
+
+Question from the user: "ok then find something that actually makes money". Full results: `research/low-fee-rules/` (crypto futures) and `research/polymarket-no/` (Polymarket).
+Nothing in the script or the bot was changed for this.
+
+- **Crypto futures: no.** Eight rules were fixed on 2020 – 2025 and opened once on 2026. The mixes chosen beforehand made +6% (bot) and +1% (by hand); dollars in a savings product pay 4.5%.
+  "Buy sudden crashes" and "strong against weak coins" looked best until November, then one coin that fell 98% in three days took back the year of the by-hand version.
+- **Polymarket, buying "No":** people overpay for exciting "Yes" answers. The first version (97 – 99.5 cents, 14 – 60 days before the deadline) made +12% a year in practice and **lost 2% on its
+  unseen months**. The second version (90 – 98.5 cents, 30 – 120 days) was fixed after that and tested again.
+- **The second version was checked five times over: "holds, but smaller".** Practice said 11% a year; the honest expectation is **about 6% a year (3 to 9%)**, against 4.5% for plain dollars, with a loss in one
+  year out of six and falls of 11 to 15%. On $1,000 that is about $5 a month instead of $3.75. Not worth a bot at this size.
+- One set I had called unseen was not: most of its questions had already been part of an earlier table. The 318 bets that really were unseen lost 11 where the prices implied 19. That supports the idea and
+  does not prove it. 257 of them settle on January 1; `research/polymarket-no/second-version/final_reading.py` reads the result.
+- Trap for later work: year-end questions of 2026 carry an end time of 2027-01-01 04:59 UTC. A range that stops on December 31 misses nearly all of them.
+
+If this is picked up again: the country decides first (the international site is closed to the USA, the UK, France, Germany and many more), then paper only, and only with money that would otherwise lie in dollars.

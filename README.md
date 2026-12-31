@@ -44,6 +44,13 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (104 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the tests behind them: §19 and §20.
 
+### Tests of Dec 30 – 31, 2026 (no new version)
+
+Two questions: is there a combination of filters that prints, and is there anything else that makes money. The script stays at 5.4.0.
+
+- **Filters: no combination prints.** Best new list −4 to +1% per trade after costs on days it had never seen, any coin about −22%. Of the script's own groups "low crash odds" is the best (−8 / −3%); the Scan tab's 🔥 MOVING alert is no better than any other coin. The model that earned on paper until October lost 14 to 24% per trade in November (`docs/voltrak-roadmap.md` §22, `research/filter-search/`).
+- **Outside memecoins:** crypto futures rules made +1 to +6% in 2026, about what dollars pay. Buying "No" on far-off Polymarket questions is the only idea that survived five checks, and it is worth about 6% a year (§23, `research/low-fee-rules/`, `research/polymarket-no/`).
+
 ### 5.4.0
 
 **Why:** the question was which winners to copy, daily and steady ones, "without getting dumped on". 60 days of real pump.fun trades were replayed with a pretend copier behind every wallet. No copy system holds up (`research/copy-test/README.md`), but one sign tells where a buyer gets dumped on. That sign is now in the script.

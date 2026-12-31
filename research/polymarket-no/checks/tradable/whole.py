@@ -1,0 +1,9 @@
+"same number as claimed (whole pot since 2024, 1% a bet), then with the real price step, a worse price, a fresh start in 2026; open bets at last trade less 1 cent as in the claim"
+exec(open('/work/mm/v2_check/tradable/sim.py').read().split("\nif __name__=='__main__':")[0])
+O_='/work/mm/v2_check/tradable/'; U,Tst=pickle.load(open(O_+'prep.pkl','rb')); day=lambda s: calendar.timegm(tuple(int(x) for x in s.split('-'))+(0,0,0)); E=day('2026-12-31')
+def full(A,a,**kw):
+    o=run(A,10000,day(a),E,**kw); v,u,c,B,sk,sm=o; op=[b for b in B if not S[b[7]][0][b[6]]['close']]; end=v[-1]-sum(b[3]*.01 for b in op); y=(E-day(a))/86400/365.25; dd=(v/np.maximum.accumulate(v)-1).min(); j=int((day('2026-07-01')-day(a))//86400)
+    h=100*(end/v[j-1]-1) if j>0 else float('nan'); return f'{100*((end/10000)**(1/y)-1):+.1f}% a year, worst fall {100*dd:.1f}%, Jul-Dec 2026 {h:+.1f}%, in use {(u/v).mean():.0%}, bets {len(B)}, still open {len(op)}'
+print('claimed step, from 2024      ',full(Tst,'2024-01-01')); print('real step, from 2024         ',full(U,'2024-01-01')); print('real step, limit +0.3c       ',full(U,'2024-01-01',slip=.003)); print('real step, limit +0.5c       ',full(U,'2024-01-01',slip=.005)); print('real step, at once +0.5c     ',full(U,'2024-01-01',once=True,slip=.005)); print('claimed step, fresh 2026-01  ',full(Tst,'2026-01-01')); print('real step, fresh 2026-01     ',full(U,'2026-01-01'))
+for sh in (.5,.25): print(f'only {sh:.0%} of the traded dollars reachable, pot 10,000',full(U,'2024-01-01',share=sh))
+o=run(U,100000,day('2024-01-01'),E); print('pot 100,000:',f'{100*((o[0][-1]/100000)**(1/3)-1):+.1f}% a year, in use {(o[1]/o[0]).mean():.0%}'); o=run(U,20000,day('2024-01-01'),E); print('pot 20,000:',f'{100*((o[0][-1]/20000)**(1/3)-1):+.1f}% a year, in use {(o[1]/o[0]).mean():.0%}'); o=run(U,500000,day('2024-01-01'),E); print('pot 500,000:',f'{100*((o[0][-1]/500000)**(1/3)-1):+.1f}% a year, in use {(o[1]/o[0]).mean():.0%}')

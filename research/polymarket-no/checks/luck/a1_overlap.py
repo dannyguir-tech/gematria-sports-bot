@@ -1,0 +1,18 @@
+exec(open('/work/mm/v2_check/luck/common.py').read())
+A=tab(); s=A[A.set=='seen']; t=A[A.set=='T2']; r=A[A.set=='R2']; se_=set(s.ev); sm=set(s.market)
+print('T2 bets',len(t),'| same EVENT already in the seen 30-60 day table',int(t.ev.isin(se_).sum()),'| same MARKET',int(t.market.isin(sm).sum()))
+u=pd.read_csv(V+'unseen_all_qualifying.csv'); print('first version opened months, all qualifying 14-60d 97-99.5:',len(u),'| T2 events also in it',int(t.ev.isin(set(u.ev)).sum()))
+# everything whose outcome had been opened in side2's table: No .8-.995, 14-60 days
+M,Z,T,now=pickle.load(open(V+'set_T2.pkl','rb')); w=bets(M,Z,T,.8,.995,14,60,now=now); w2=[bets(M,Z,T,lo,hi,a,b,now=now) for lo,hi in ((.8,.9),(.9,.95),(.95,.97),(.97,.985),(.985,.995),(.97,.995),(.9,.985),(.95,.985)) for a,b in ((14,60),(14,30),(30,60))]; opened=set().union(*[set(q.market) for q in w2]); openev=set().union(*[set(q.ev) for q in w2])
+print('markets opened in the table of the first test',len(opened),'events',len(openev))
+t['seen_market']=t.market.isin(opened); t['seen_event']=t.ev.isin(openev)
+print(L(t,'T2 all            ')); print(L(t[t.seen_market],'T2 result already opened (same market)')); n=t[~t.seen_market]; print(L(n,'T2 truly new markets')); n2=t[~t.seen_event]; print(L(n2,'T2 truly new events'))
+print(n[['q','cat','p','pay','held']].round(3).to_string())
+print(t[t.lost][['q','p','pay','seen_market']].to_string())
+x=t.merge(s[['market','p','c','pay','ft']],on='market',suffixes=('','_s')); print('same market in both sets',len(x),'price at 60-120 d',x.p.mean().round(4),'price at 30-60 d',x.p_s.mean().round(4))
+A.loc[(A.set=='T2'),'opened']=t.seen_market; A.to_pickle(HERE+'tab.pkl')
+tb=A[A.set=='T1b']; t1=A[A.set=='T1']
+print('T1b events also in T2/seen/practice',int(tb.ev.isin(set(t.ev)|set(s.ev)).sum()),int(tb.ev.isin(set(A[A.set=="practice"].ev)).sum())); print('T2 events in practice',int(t.ev.isin(set(A[A.set=="practice"].ev)).sum()))
+print(L(tb,'T1b')); print('open',int(tb.open.sum())); o=tb[tb.open]; print('last price of the open ones: sum of (1-last)',(1-(o.pay+.01)).sum().round(2),'mean',(o.pay+.01).mean().round(4))
+print(tb[(tb.pay<.96)][['q','cat','p','pay','open','fine']].round(3).sort_values('pay').to_string())
+print(t1[['q','cat','p','pay','open','fine']].round(3).to_string())
