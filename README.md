@@ -42,11 +42,26 @@ This is for entertainment only. Gematria is not a proven betting or trading stra
 
 `voltrak-steroids.user.js` is a separate Tampermonkey userscript for Discord + pump.fun / GMGN (and Photon lists): VolTrak calls open on the coin's page with a live panel (holder data and trades read from GMGN, rug checks, a grade, a verdict bar), plus volume-bot detection, a coin monitor and a backtest of past calls. It is analysis only and never submits trades.
 
-Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (104 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the tests behind them: §19 and §20.
+Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (107 tests). The verdict rules: `docs/voltrak-roadmap.md` §3; the tests behind them: §19 and §20.
 
-### Tests of Dec 30 – 31, 2026 (no new version)
+### 5.4.1
 
-Two questions: is there a combination of filters that prints, and is there anything else that makes money. The script stays at 5.4.0.
+- **The Scan tab's 🔥 MOVING alert is gone:** no tag, no pop-up, no beep, no Telegram message, and its four settings are out. 20,754 such coins lost 12% per trade on average, and in the newest test they did no better than any other coin on the list.
+- The signals stay on the cards as plain tags (2nd leg, holders, curve, theme, VolTrak call), and so does the "Signals" filter.
+- The browser's paper trader still takes the same coins, without a sound. A minimum score you had set before still counts for it ("Paper trader: min score").
+- Alerts for a coin you have open are untouched: team selling, exit coach, call pings.
+- **Reload open GMGN and Photon tabs** after the update: a tab keeps the old version until then.
+- **"Test my calls" is harder to break:**
+  - If the price site does not answer, it stops after 5 calls and says so. Before, it counted to 300 and said "Done" with no prices in the file.
+  - It starts at the newest message, even when the channel stands on an old one, and a double click counts as one click.
+  - A call that comes in while the old alerts load is announced afterwards. Before, it was saved without a word.
+  - The file now holds the full text of every alert, also of those saved earlier, and no longer the 10-second price readings (up to 20 MB). Those stay in "Export data".
+  - "Re-learn VolTrak sender" now also clears the "unverified" mark on alerts that are already saved.
+- No verdict rule changed, so your record goes on.
+
+### Tests of Dec 30 – 31, 2026
+
+Two questions: is there a combination of filters that prints, and is there anything else that makes money. The only change that followed is 5.4.1.
 
 - **Filters: no combination prints.** Best new list −4 to +1% per trade after costs on days it had never seen, any coin about −22%. Of the script's own groups "low crash odds" is the best (−8 / −3%); the Scan tab's 🔥 MOVING alert is no better than any other coin. The model that earned on paper until October lost 14 to 24% per trade in November (`docs/voltrak-roadmap.md` §22, `research/filter-search/`).
 - **Outside memecoins:** crypto futures rules made +1 to +6% in 2026, about what dollars pay. Buying "No" on far-off Polymarket questions is the only idea that survived five checks, and it is worth about 6% a year (§23, `research/low-fee-rules/`, `research/polymarket-no/`).

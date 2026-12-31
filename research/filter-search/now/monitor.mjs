@@ -42,8 +42,8 @@ for (let c = 0; c < M.coins.length; c++) {
     ev = x.ev = VT.monEval(x, now);
     const sp = VT.holderSpeed(hs, now), prog = VT.curveProgress(x, SOLUSD), sig = { holders: sp && sp.perMin >= 10 && sp.pctPerMin >= 3 ? Math.round(sp.perMin) : 0, leg: !!VT.secondLeg(snaps, now)?.ok, grad: !x.migrated && prog >= 70 && prog <= 95 && ev.buyShare >= 55 && !(ev.velPct < 0) ? Math.round(prog) : 0, theme: null, winners: 0, called: false };
     if (!res.pass) res.pass = { s: age, mc: Math.round(mc), ...result(lo, hi, t) };
-    const al = VT.monAlertReasons(x, sig, 6);
-    if (al.strong) { res.strong = { s: age, mc: Math.round(mc), score: ev.score, why: al.reasons.map(z => z.replace(/ .*/, '')).join('+'), gain: Math.round(ev.gain ?? 0), hold: holders, ...result(lo, hi, t) }; break; }
+    const al = (VT.monSignals || VT.monAlertReasons)(x, sig, 6);   // monSignals since 5.4.1, the same gate
+    if (al.paper ?? al.strong) { res.strong = { s: age, mc: Math.round(mc), score: ev.score, why: al.reasons.map(z => z.replace(/ .*/, '')).join('+'), gain: Math.round(ev.gain ?? 0), hold: holders, ...result(lo, hi, t) }; break; }
   }
   if (res.pass || res.strong) stream.write(JSON.stringify({ c, t0, ...res }) + '\n');
 }

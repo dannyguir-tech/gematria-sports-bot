@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         VolTrak Steroids 5.4.0
+// @name         VolTrak Steroids 5.4.1
 // @namespace    voltrak-alert
-// @version      5.4.0
+// @version      5.4.1
 // @description  VolTrak calls from Discord open on pump.fun (or GMGN) with a live panel: GMGN holder data and trades (read-only), rug checks (dev, dev team, rat/insider tags, mint traps, top 10, launch block, funder), crash odds, team-selling alerts, a verdict bar (rules 5.4: tested on 8,553 pump.fun coins; it flags coins held by one team, coins that mostly strangers are buying and the odds of a crash, it does not pick winners) on top of the 4.3 baseline grade, Telegram pings, market-wide pump.fun activity, call backtest, and a coin monitor for GMGN and Photon lists. Hide it to a corner with Alt+V. Analysis only: it submits no trades (the quick-trade hotkeys press GMGN's own buttons and are off unless you turn them on).
 // @match        https://discord.com/*
 // @match        https://gmgn.ai/*
@@ -1583,7 +1583,7 @@ const VTCore = (() => {
   }
   const MON = Object.freeze({mcMin: 5500, mcMax: 3500000, top10: 35, bundler: 30, dev: 12, rug: 0.45, fresh: 90000, velPct: 8, gain: 20});
   // Strict launchpad filter (Pumpfun, Bonk, Stonk.fun only) and ONE set of holder limits: top 10 <= 35%, bundlers <= 30%,
-  // the same numbers that block a strong alert. 5.2.1: the limits no longer move with fees (5.2.0 allowed up to 42% / 40%
+  // the same numbers that keep a coin out of the paper trades. 5.2.1: the limits no longer move with fees (5.2.0 allowed up to 42% / 40%
   // on high-fee coins, and 40% / 36% when the fee was simply unknown, looser than for a coin known to have low fees).
   const monPass = w => ALLOWED_PADS.has(w.pad) && w.mc > 0 && w.mc >= MON.mcMin && w.mc <= MON.mcMax
     && !(w.top10 > MON.top10) && !(w.bundler > MON.bundler)
@@ -1874,11 +1874,11 @@ const VTCore = (() => {
     return s;
   }
   const winnerHits = (store, wallets, minWins = 2) => [...new Set(wallets || [])].map(w => ({wallet: w, n: store?.[w]?.n || 0})).filter(x => x.n >= minWins).sort((a, b) => b.n - a.n);
-  // The alert gate: a coin that moves, not dumping off its peak, not led by sellers, no holder flags. In the test its first
-  // alert came on 20,754 coins and lost 12% per trade on average, so the card says MOVING, not STRONG. (5.3 said 6.5% on 10,179
-  // coins: that test left out every coin that died before its 150th trade.) Winner wallets only add a note since 5.4: 9 alerts in
-  // 10 had two or more of them, and coins with them lost 10-12% per trade, as much as the alerts as a whole.
-  function monAlertReasons(w, sig, minScore = 6) {
+  // The signals of a listed coin, and the paper trader's gate: a coin that moves, not dumping off its peak, not led by sellers, no
+  // holder flags. Until 5.4.0 this gate also rang an alert (pop-up, sound, Telegram, a tag on the card). 5.4.1 took it out: 20,754
+  // such coins lost 12% per trade on average, and in the newest test they did no better than any other coin on the list
+  // (docs/voltrak-roadmap.md, sections 19.8 and 22). Winner wallets only add a note since 5.4: coins with them lost 10-12% per trade.
+  function monSignals(w, sig, minScore = 6) {
     const ev = w.ev || {}, r = [];
     const toxic = w.top10 > 35 || w.bundler > 30 || w.dev > 8 || w.rug >= 0.35;
     const dumping = (ev.drawdown >= 35 && !sig.leg) || (ev.buyShare != null && ev.buyShare < 50) || (ev.shortVelPct != null && ev.shortVelPct <= -8);
@@ -1888,11 +1888,11 @@ const VTCore = (() => {
     if (sig.grad) r.push('graduation run');
     if (sig.holders) r.push('holders fast');
     if (sig.theme && ev.wake) r.push('theme ' + sig.theme);
-    const strong = !toxic && !dumping && (
+    const paper = !toxic && !dumping && (
       (ev.wake && ev.score >= minScore && (ev.buyShare == null || ev.buyShare >= 54))
       || (r.length >= 2 && ev.score >= Math.max(4, minScore - 1) && (ev.buyShare == null || ev.buyShare >= 53))
     );
-    return {strong, reasons: sig.winners >= 2 ? [...r, sig.winners + ' winner wallets'] : r};
+    return {paper, reasons: sig.winners >= 2 ? [...r, sig.winners + ' winner wallets'] : r};
   }
   const dayIndex = (t, tzMin = 0) => Math.floor((t - tzMin * 60000) / 86400000);
   function dayStats(trades, now, tzMin = 0) {
@@ -1905,7 +1905,7 @@ const VTCore = (() => {
     return {blocked, left, lossPct: cfg.bankroll > 0 ? st.pnl / cfg.bankroll : null, capSol: cap};
   }
   return {BOT_PARAMS,BOT_FILTERS,botSafety,botDecide,botFeatures,BOT_EXITS,BOT_RUG,exitNew,exitClock,exitStep,exitLevels,mintRisk,pumpReserves,slipPlan,tapeSigma,tapeCrowd,organicShare,
-    themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monAlertReasons,dayIndex,dayStats,discipline,
+    themeWords,hotThemes,themeOf,secondLeg,holderSpeed,curveProgress,earlyBuyers,learnWinners,winnerHits,monSignals,dayIndex,dayStats,discipline,
     AI_RULES,aiPrompt,parsePicks,pickStats,detectPad,ALLOWED_PADS,gmBase,roundSol,tapeTraps,stealthScan,RULES_VER,RULES_NAME,RISK,teamShare,teamHint,CROWD,crowdBuyers,crowdRead,crowdStored,crowdLook,crowdLine,crashSigns,crashOdds,TESTED,testedLine,adjustScore,verdict,monNorm,MON,monPass,monEval,monStats,MINT,number,money,parseAlert,mintFromURL,gmgnURL,pumpURL,coinSite,coinURL,SPAWN,callPlan,DUTY_MS,callDuty,selectPair,normalize,gtPool,gtPools,tradeFlow,gmgnFrame,addrOf,gmgnTrade,gmgnStat,liveView,assess,
     candles,mergeCandles,mergeCalls,scoreCall,preAlert,SPEED_AT,pricePath,position,breakeven,wilson,summarize,zFor,tFor,backtestReport,VB,botFlow,gmgnMaker,gmgnApiTrade,tradeKey,tradePage,tradeSince,tradeFeeStats,APP_TAG,BOT_RULES,BOT_SURE,txTrades,LATE,LATE_LEGACY,lateGrade,ppEvent,marketTape,initials,handoff,
     RUG,SYSTEM_PROGRAM,BURN_ADDRESS,NOT_HOLDERS,onCurve,soldFromPeak,devSoldNet,heldAt,heldNow,SKIP_TITLE,TIP_ACCOUNTS,txMint,rugState,rugHolding,rugTx,tradeTokens,rugTrade,rugPrune,rugCatch,rugVerify,HOLDER_GAP_MAX,holderTrust,devNowVerified,creatorCheck,creatorUsable,senderTrust,rugRanked,rugTop,rugLaunch,rugSnap,rugScan,funderOf,rugGrade,rugGradeAt,rugLine,FEATURES,gmgnParse,roleOfTags,insiderGroup,EXIT,exitStats,scoreCoin,b58decode,b58encode,pumpCreator,devFlow,WSOL_MINT};
@@ -1914,7 +1914,7 @@ const VTCore = (() => {
 // The script's own name and version, read from Tampermonkey's header when it runs there. One source, so the panel can
 // never show a different version from the one installed. The fallback is for tests and plain pages: keep it equal to @version.
 const VTS_NAME = 'VolTrak Steroids';
-const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.4.0';
+const VTS_VERSION = typeof GM_info !== 'undefined' && GM_info?.script?.version ? String(GM_info.script.version) : '5.4.1';
 // The small corner button that stands in for a hidden panel: 34 px, dimmed until the pointer is on it, ringed in the
 // verdict colour. It is styled through its style object only (no style sheet), so no page rule can block it.
 function vtsLauncher(onOpen) {
@@ -2258,6 +2258,7 @@ const VTMon = (() => {
     return {coins: map.size, shown: shown.length, waking: shown.filter(w => w.ev.wake).length};
   }
   let hot = [], calledAt = 0, called = new Set(), lastTick = 0;
+  if (get('alertOn', true)) set('alertOn', false);   // a tab that still runs 5.4.0 reads this switch and stops ringing before it is reloaded
   const TAB = Math.random().toString(36).slice(2, 10);
   function isLeader(now) { const L = get('leader', null); if (!L || L.id === TAB || now - L.t > 30000) { if (!L || L.id !== TAB || now - L.t > 10000) set('leader', {id: TAB, t: now}); return true; } return false; }
   function signals(now) {
@@ -2270,30 +2271,7 @@ const VTMon = (() => {
       w.sig = {holders: hs && hs.perMin >= 10 && hs.pctPerMin >= 3 ? Math.round(hs.perMin) : 0, leg: !!leg?.ok,
         grad: (w.pad === 'pump' || w.pad === 'bonk') && !w.migrated && prog >= 70 && prog <= 95 && ev.buyShare >= 55 && !(ev.velPct < 0) ? Math.round(prog) : 0,
         theme: VTCore.themeOf((w.symbol || '') + ' ' + (w.name || ''), hot), winners: w.winN || 0, called: !!(w.mint && called.has(w.mint))};
-      w.alert = VTCore.monAlertReasons(w, w.sig, minScore);
-    }
-  }
-  function beep() { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const ctx = beep.ctx || (beep.ctx = new C()); const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18); } catch (_) {} }
-  function tgMon(text) { const tok = String(GM_getValue('vts3.tgToken', '') || '').trim(), chat = GM_getValue('vts3.tgChat', ''); if (!tok || !chat) return;
-    GM_xmlhttpRequest({method: 'POST', url: 'https://api.telegram.org/bot' + tok + '/sendMessage', headers: {'Content-Type': 'application/json'}, data: JSON.stringify({chat_id: chat, text, link_preview_options: {is_disabled: true}}), timeout: 12000}); }
-  const fmtUsd = n => !(n > 0) ? '—' : n >= 1e6 ? '$' + (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? '$' + (n / 1e3).toFixed(1) + 'K' : '$' + Math.round(n);
-  function alerts(now) {
-    if (!get('alertOn', true)) return;
-    const sent = get('alerted', {}), hour = get('alertHour', []).filter(t => now - t < 3600000), fired = [];
-    for (const w of shown) {
-      if (!w.alert?.strong || !w.mint || now - (w.seen || 0) > 90000 || now - (sent[w.mint] || 0) < 1800000) continue;
-      if (hour.length >= (+get('alertMax', 20) || 20)) break;
-      sent[w.mint] = now; hour.push(now); fired.push(w);
-    }
-    if (!fired.length) return;
-    set('alerted', Object.fromEntries(Object.entries(sent).filter(([, t]) => now - t < 7200000))); set('alertHour', hour);
-    for (const w of fired) {
-      const name = '$' + (w.symbol || w.mint.slice(0, 4)), why = w.alert.reasons.join(' · '), url = VTCore.coinURL(w.mint, GM_getValue('vts3.openOn', 'pump'));
-      const text = 'MC ' + fmtUsd(w.mc) + (w.vol5m != null ? ' · vol 5m ' + fmtUsd(w.vol5m) : '') + (w.ev.buyShare != null ? ' · buys ' + Math.round(w.ev.buyShare) + '%' : '');
-      try { GM_notification({title: '🔥 ' + name + ' · ' + why, text, timeout: 12000, onclick: () => window.open(url, '_blank')}); } catch (_) {}
-      if (get('alertSound', true)) beep();
-      if (get('alertTg', true)) tgMon('🔥 ' + name + ' · ' + why + '\n' + text + '\n' + url + '\nMoving, which is not a buy signal: in a test, 20,754 such alerts lost 12% per trade on average.');
+      Object.assign(w.sig, VTCore.monSignals(w, w.sig, minScore));
     }
   }
   const rpcUrl = () => { const k = String(GM_getValue('vts3.rpcKey', '') || '').trim(); return !k ? null : /^https:\/\//i.test(k) ? k : 'https://mainnet.helius-rpc.com/?api-key=' + encodeURIComponent(k); };
@@ -2357,11 +2335,11 @@ const VTMon = (() => {
     s.open = s.open.filter(x => !x.done); if (s.closed.length > 500) s.closed = s.closed.slice(-500);
     const st = VTCore.dayStats(s.closed, now, tz), day = VTCore.dayIndex(now, tz), recent = new Set([...s.open, ...s.closed.filter(x => now - x.t < 6 * 3600000)].map(x => x.mint));
     for (const w of shown) {
-      if (!w.alert?.strong || !w.mint || !(w.mc > 0) || recent.has(w.mint) || now - (w.seen || 0) > 90000) continue;
+      if (!w.sig?.paper || !w.mint || !(w.mc > 0) || recent.has(w.mint) || now - (w.seen || 0) > 90000) continue;
       const d = VTCore.discipline({bankroll: s.bank - st.pnl, lossCap: 0.1, maxTrades: 15}, {pnl: st.pnl, n: (s.entries || []).filter(t => VTCore.dayIndex(t, tz) === day).length});
       if (d.blocked || s.open.length >= 4) break;
       const size = (s.bank - st.pnl) * 0.03;
-      s.open.push({mint: w.mint, sym: w.symbol || null, size, tok: size * (1 - PCOST) / w.mc, proceeds: 0, s: VTCore.exitNew(now, w.mc), lastMc: w.mc, lastAt: now, why: w.alert.reasons});
+      s.open.push({mint: w.mint, sym: w.symbol || null, size, tok: size * (1 - PCOST) / w.mc, proceeds: 0, s: VTCore.exitNew(now, w.mc), lastMc: w.mc, lastAt: now, why: w.sig.reasons});
       s.entries = [...(s.entries || []), now].slice(-300); recent.add(w.mint); changed = true;
     }
     if (changed) set('paper', s);
@@ -2381,7 +2359,7 @@ const VTMon = (() => {
     if (hidden && !bg) { if (n % 10 === 0) settle().catch(() => {}); return; }
     scanDom(false, hidden);
     const lead = isLeader(now);
-    if (dirty || n % 4 === 0) { dirty = false; evaluate(now); record(now); signals(now); alerts(now); if (lead) paperTick(now); emit(false); }
+    if (dirty || n % 4 === 0) { dirty = false; evaluate(now); record(now); signals(now); if (lead) paperTick(now); emit(false); }
     if (n % (hidden ? 10 : 5) === 0 && (isList() || subs.size || hidden) && map.size) enrich(pickForDex()).catch(() => {});
     if (n % 10 === 0) settle().catch(() => {});
     if (lead && n % 10 === 0) { paperPrices(now).catch(() => {}); winnerJobs(now).catch(() => {}); }
@@ -2455,7 +2433,7 @@ function monUI(box, opts) {
       if (!r.picks.length) { aiMsg.textContent = r.none ? 'The agent picked nothing. Nothing saved.' : 'No coin from the copied list found in that answer (copy the list first, then paste the answer).'; return; }
       aiMsg.textContent = 'Saved ' + r.picks.map(p => '$' + (p.s || p.m.slice(0, 4))).join(', ') + ' (+' + r.ctl + ' comparison). Checked in 1 h and 4 h.'; aiTa.value = ''; render(true); clearTimeout(aiHide); aiHide = setTimeout(() => { aiBox.hidden = true; }, 2500); };
   }
-  const cards = new Map(), keep = w => (filter === 'pump' || filter === 'bonk' || filter === 'stonk') ? w.pad === filter : filter === 'wake' ? w.ev.wake : filter === 'prime' ? w.ev.score >= 4 : filter === 'smart' ? w.smart >= 1 : filter === 'signals' ? !!w.alert?.reasons?.length : true;
+  const cards = new Map(), keep = w => (filter === 'pump' || filter === 'bonk' || filter === 'stonk') ? w.pad === filter : filter === 'wake' ? w.ev.wake : filter === 'prime' ? w.ev.score >= 4 : filter === 'smart' ? w.smart >= 1 : filter === 'signals' ? !!w.sig?.reasons?.length : true;
   // GMGN list page: the coin opens right there. Photon: the site chosen in Settings (pump.fun, or GMGN for coins pump.fun does not list).
   const linkOf = w => !w.mint ? '#' : opts.site === 'photon' ? VTCore.coinURL(w.mint, GM_getValue('vts3.openOn', 'pump')) : 'https://gmgn.ai/sol/token/' + w.mint;
   let paperSet = new Set();
@@ -2488,8 +2466,7 @@ function monUI(box, opts) {
     const padLabel = {pump: 'PUMPFUN', bonk: 'BONK', stonk: 'STONK.FUN'}[w.pad];
     if (padLabel) tag(padLabel, 'ok');
     const sx = w.sig || {};
-    if (w.alert?.strong) tag('🔥 MOVING', '', 'It moves and buyers lead, enough for an alert. Not a buy signal: in a test on real pump.fun coins, 20,754 such alerts lost 12% per trade on average (29% won).');
-    if (sx.winners) tag('Winner wallets ×' + sx.winners, '', 'Early buyers of coins that doubled bought this one too. No plus: in a test 9 alerts in 10 had two or more of them, and coins with them lost 10 to 12% per trade.');
+    if (sx.winners) tag('Winner wallets ×' + sx.winners, '', 'Early buyers of coins that doubled bought this one too. No plus: in a test, coins with two or more of them lost 10 to 12% per trade.');
     if (sx.called) tag('VolTrak call', 'ok');
     if (sx.leg) tag('2nd leg', 'ok');
     if (sx.holders) tag('Holders +' + sx.holders + '/min', 'ok');
@@ -2527,7 +2504,7 @@ function monUI(box, opts) {
       const green = [...days.values()].filter(v => v > 0).length, wv = M.winners(), sol = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3) + ' SOL';
       const d1 = el('div'); d1.append(el('b', '', 'Paper (browser): '), 'today ' + sol(st.pnl) + ', ' + st.n + ' closed · ' + pst.open.length + ' open · bankroll ' + pst.bank.toFixed(2) + ' SOL (' + sg(100 * (pst.bank / pst.start - 1)) + ') · green days ' + green + '/' + days.size);
       const d2 = el('div'); d2.append(el('b', '', 'Winner wallets: '), wv.proven + ' proven (2+ wins) of ' + wv.wallets + ' learned from ' + wv.learned + ' coins · Helius calls this hour ' + wv.calls);
-      board.append(el('span', 'lbl', 'Paper trades and winner wallets'), d1, d2, el('div', '', 'Paper: coins that set off an alert, the bot’s exits on market cap, flat 2.5% cost a side, runs while a GMGN or Photon tab is open. Rough, not the server bot.')); }
+      board.append(el('span', 'lbl', 'Paper trades and winner wallets'), d1, d2, el('div', '', 'Paper: coins that move and are not led by sellers, the bot’s exits on market cap, flat 2.5% cost a side, runs while a GMGN or Photon tab is open. Rough, not the server bot.')); }
     const a = M.aiBoard();
     if (a.pick.seen) { const f = (m, r) => r.n ? (m === 60 ? '1 h' : '4 h') + ': median ' + sg(r.median) + ', ' + Math.round(r.up) + '% higher' + (r.rug >= 1 ? ', ' + Math.round(r.rug) + '% down 80%+' : '') + ' (' + r.n + ')' : (m === 60 ? '1 h' : '4 h') + ': none checked yet';
       const ln = (label, x) => { const d = el('div'); d.append(el('b', '', label + ' '), f(60, x[60]) + ' · ' + f(240, x[240])); return d; };
@@ -3392,18 +3369,15 @@ const PANEL_HTML = String.raw`<svg class="vts-sprite" aria-hidden="true" focusab
     <label class="check"><span><b>Switch tabs with the page</b><small>Scan on GMGN list pages, Live on a coin page</small></span><input type="checkbox" data-vts="autotab-on"></label>
     <label class="check"><span><b>Quick-trade hotkeys (experimental)</b><small class="warnc">Alt+1/2/3 press GMGN’s buy buttons, Alt+Q/W/E its sell buttons. The buttons are found by their text and a wrong match is a real trade. Off by default</small></span><input type="checkbox" data-vts="hotkeys-on"></label>
   </div>
-  <div class="sect"><span class="lbl">Tools, alerts, paper</span></div>
+  <div class="sect"><span class="lbl">Tools, monitor, paper</span></div>
   <div class="set">
     <label class="check"><span><b>Coin tools</b><small>Under the verdict bar: bot rules, mint check, can-I-sell, slippage + priority fee, organic volume, exit coach, daily limits</small></span><input type="checkbox" data-vts="tools-on"></label>
     <label class="check"><span><b>Exit coach on Telegram</b><small>“Sell half / sell all” from your exit rules, also on Telegram</small></span><input type="checkbox" data-vts="coach-tg"></label>
-    <label class="check"><span><b>Keep scanning when the tab is hidden</b><small>The monitor keeps reading GMGN / Photon lists in a background tab</small></span><input type="checkbox" data-vts="bg-on"></label>
-    <label class="check"><span><b>Monitor alerts</b><small>Desktop notification when a coin starts to move (monitor score, VolTrak call, second leg, graduation run, holders fast, hot theme). Not a buy signal: 20,754 such alerts in a test lost 12% per trade on average. Once per coin per 30 min, 20 an hour at most</small></span><input type="checkbox" data-vts="alert-on"></label>
-    <label class="check"><span><b>Alert sound</b><small>A short beep with each alert</small></span><input type="checkbox" data-vts="alert-sound"></label>
-    <label class="check"><span><b>Alerts on Telegram</b><small>Uses the Telegram bot set up below</small></span><input type="checkbox" data-vts="alert-tg"></label>
-    <label class="check"><span><b>Winner wallets</b><small>Learns early buyers of coins that doubled, then looks for them on new coins. In a test this did not find better coins, so it no longer sets off alerts. Uses Helius credits (capped per hour below): switch it off to save them</small></span><input type="checkbox" data-vts="win-on"></label>
-    <label class="check"><span><b>Browser paper trader</b><small>Paper trades the coins that set off a monitor alert, with the bot’s exits while a GMGN or Photon tab is open. No real money</small></span><input type="checkbox" data-vts="paper-on"></label>
+    <label class="check"><span><b>Keep scanning when the tab is hidden</b><small>The monitor keeps reading GMGN / Photon lists in a background tab, for its scoreboard and the paper trades</small></span><input type="checkbox" data-vts="bg-on"></label>
+    <label class="check"><span><b>Winner wallets</b><small>Learns early buyers of coins that doubled, then looks for them on new coins. In a test this did not find better coins. Uses Helius credits (capped per hour below): switch it off to save them</small></span><input type="checkbox" data-vts="win-on"></label>
+    <label class="check"><span><b>Browser paper trader</b><small>Paper trades the coins on the Scan list that move and are not led by sellers, with the bot’s exits, while a GMGN or Photon tab is open. It makes no noise. No real money</small></span><input type="checkbox" data-vts="paper-on"></label>
   </div>
-  <div class="grid2 field"><label><span class="lbl">Alert: minimum score</span><input data-vts="alert-score" type="number" min="1" max="10" step="1"></label><label><span class="lbl">Helius calls/hour</span><input data-vts="win-cap" type="number" min="0" step="10"></label></div>
+  <div class="grid2 field"><label><span class="lbl">Paper trader: min score</span><input data-vts="paper-score" type="number" min="1" max="10" step="1"></label><label><span class="lbl">Helius calls/hour</span><input data-vts="win-cap" type="number" min="0" step="10"></label></div>
   <div class="grid2 field"><label><span class="lbl">Your bankroll (SOL)</span><input data-vts="disc-bank" type="number" min="0" step="any"></label><label><span class="lbl">Daily loss limit %</span><input data-vts="disc-loss" type="number" min="1" max="100" step="any"></label></div>
   <div class="grid2 field"><label><span class="lbl">Max trades per day</span><input data-vts="disc-max" type="number" min="1" step="1"></label><label><span class="lbl">Exit style</span><select data-vts="exit-style"><option value="runner">Runner: −25% stop, half at +40%, 25% trail, 4 h</option><option value="steady">Steady: −20% stop, 70% at +30%, 15% trail, 2 h</option></select></label></div>
   <label class="field"><span class="lbl">Open coins on</span><select data-vts="open-on"><option value="pump">pump.fun (GMGN for Bonk and Stonk.fun coins)</option><option value="gmgn">GMGN</option></select></label>
@@ -4083,8 +4057,8 @@ function start() {
     const young=all.filter(c=>!done[c.id]&&Date.now()-c.messageAt<=(BT_H+5)*60000).length, left=all.length-ok-none-young;
     const oldest=all.reduce((m,c)=>Math.min(m,c.messageAt),Infinity), when=t=>new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
     $('bt-run').textContent=btRunning?'Stop':'Score calls';$('hb-run').textContent=hbRunning?'Stop reading trades':'Add trades to past calls: bots + speed (Helius)';$('bt-history').textContent=histRunning?'Stop loading':'Load channel history';
-    $('test-calls').textContent=!testRunning?'Test my calls':histStop||btStop?'Stopping…':histRunning?'Skip the rest, get the prices':'Stop and show the result';
-    $('test-note').textContent=testRunning?(histRunning?'Step 1 of 2 · '+(histNote||'Reading the old alerts')+'. Keep this tab in front.':'Step 2 of 2 · '+(btNote||'Getting prices')+'. You can use other tabs now; leave this one open.')
+    $('test-calls').textContent=!testRunning?'Test my calls':histStop||btStop?'Stopping…':testStep===1?'Skip the rest, get the prices':'Stop and show the result';
+    $('test-note').textContent=testRunning?(testStep===1?'Step 1 of 2 · '+(histNote||'Reading the old alerts')+'. Keep this tab in front. New calls are not opened until this step is done.':'Step 2 of 2 · '+(btNote||'Getting prices')+'. You can use other tabs now; leave this one open.')
       :testNote||'One click: reads the channel’s old alerts, gets the prices for the newest '+TEST_N+' calls (about '+Math.round(TEST_N*2.3*3/60)+' min), then shows the result and saves it as a file.';
     $('rc-run').textContent=rcRunning?'Stop adding rug checks':'Add rug checks to past calls (Helius)';
     $('history-row').hidden=$('test-row').hidden=!DISCORD;
@@ -4116,7 +4090,8 @@ function start() {
     if(histRunning){histStop=true;histNote='Stopping…';renderBt();return false;}
     const away=()=>location.pathname.split('/')[3]!==activeChannel();
     if(away()){histNote='Open the VolTrak channel first';renderBt();return false;}
-    histRunning=true;histStop=false;histDone=false;
+    histRunning=true;histStop=false;histDone=false;const t0=Date.now();
+    await backToNewest();   // opened on an old message: the alerts after it belong to the test too
     const newest=[...document.querySelectorAll('li[id^="chat-messages-"]')].pop()?.id;
     const found=()=>{const ids=new Set();let from=Infinity;for(const c of [...passed.values(),...calls()])if(!c.manual){ids.add(c.id);from=Math.min(from,c.messageAt);}
       return ids.size.toLocaleString('en-US')+' alerts'+(ids.size?', back to '+new Date(from).toLocaleDateString('en-US',{month:'short',day:'numeric'}):'');};
@@ -4135,41 +4110,57 @@ function start() {
       histDone=!lost&&!histStop;
       histNote=lost?'Could not find the message list':(histStop?'Stopped at ':'Reached the start of the channel: ')+found();renderBt();
       if(!lost&&!await backToNewest(newest))histNote+='. Scroll this channel down to the newest message, or new calls are missed';
+      // Discord shows no new message while the channel is scrolled up, so calls of the last minutes were saved, but not opened or announced.
+      await readPage();const came=[...passed.values()].filter(c=>c.messageAt>t0&&c.historical&&!c.unverified);
+      if(came.length){const names=came.map(c=>c.name).join(', ');histNote+='. New meanwhile, not opened: '+names;
+        GM_notification({title:'VolTrak · '+came.length+(came.length===1?' call':' calls')+' came in while old alerts were loading',text:names+'. Not opened. You find '+(came.length===1?'it':'them')+' in the Calls tab.',timeout:15000});}
       return !lost;
     }finally{histRunning=false;histStop=false;renderBt();}
   }
   // One click for the whole test: old alerts, prices for the newest calls, then the result and a file with everything.
   const TEST_N=300;
-  let testRunning=false, testNote='';
+  let testRunning=false, testNote='', testStep=1, testAt=0;
   async function testCalls(){
-    if(testRunning){if(histRunning)histStop=true;else btStop=true;renderBt();return;}
+    if(testRunning){if(Date.now()-testAt<2000)return;if(histRunning)histStop=true;else btStop=true;renderBt();return;}   // a double click is one click
     if(histRunning||btRunning){testNote='Loading or scoring is already running: stop it first, or let it finish.';renderBt();return;}
-    testRunning=true;testNote='';histNote='';btNote='';renderBt();
+    testRunning=true;testAt=Date.now();testStep=histDone?2:1;testNote='';histNote='';btNote='';renderBt();
     try{
       if(!histDone&&!await loadHistory()){testNote=histNote+'.';return;}
-      await runBacktest(TEST_N);
+      testStep=2;renderBt();
+      const all=btCandidates();
+      if(!all.length){testNote=calls().some(c=>c.unverified)?'These alerts come from another account than the one saved as VolTrak. Press “Re-learn VolTrak sender” in Settings, wait 10 seconds, then press this again.':'No VolTrak alerts found in this channel.';return;}
+      const res=await runBacktest(TEST_N), done=get('bt.done',{}), n=btCandidates().filter(c=>done[c.id]==='ok').length, silent=res==='silent';
+      if(!n){
+        // The alerts alone are worth keeping, but never call this done: nothing was tested.
+        const why=silent?'GeckoTerminal does not answer right now':res==='stopped'?'you stopped before the first one':res==='nothing'&&!Object.keys(done).length?'all alerts are newer than 2 hours':'GeckoTerminal has none for these coins';
+        testNote='No prices: '+why+'. Saved '+all.length+' alerts without prices as '+exportData(true)+'. Press again later to get the prices.';
+        GM_notification({title:'VolTrak · no prices, nothing was tested',text:testNote,timeout:15000});return;
+      }
       // What a person can really get: in a minute after the alert, careful fills, all costs.
       $('bt-delay').value='1';$('bt-fill').value='cautious';$('bt-exit').value='0';$('bt-cost').value='7';
-      const file=exportData();openReport();
-      testNote='Done. Saved as '+file+' in your downloads (not there? press “Export data” below). Press again to add '+TEST_N+' older calls.';
+      const file=exportData(true);openReport();
+      testNote=(silent?'Stopped early: GeckoTerminal does not answer right now. ':'Done. ')+'Saved as '+file+' in your downloads, '+n+(n===1?' call':' calls')+' with prices (not there? press “Export data” below). Press again '+(silent?'later to go on.':'to add '+TEST_N+' older calls.');
       GM_notification({title:'VolTrak · your calls are tested',text:'The result is open in your Discord tab.',timeout:15000});
     }finally{testRunning=false;renderBt();}
   }
+  // Returns 'silent' when the price site gave no usable answer for 5 calls in a row: waiting 35 minutes for nothing helps nobody.
   async function runBacktest(limit){
     if(btRunning){btStop=true;btNote='Stopping…';renderBt();return;}
     btRunning=true;btStop=false;
     try{
       const done=get('bt.done',{}), now=Date.now(), byAge=(a,b)=>b.messageAt-a.messageAt;
       const fresh=btCandidates().filter(c=>!done[c.id]&&now-c.messageAt>(BT_H+5)*60000).sort(byAge).slice(0,limit||Infinity), old=limit?[]:upgradeable().sort(byAge), todo=[...fresh,...old];
-      if(!todo.length){btNote='Nothing new to score';return;}
+      if(!todo.length){btNote='Nothing new to score';return 'nothing';}
+      let silent=0;
       for(let i=0;i<todo.length&&!btStop;i++){
         const upgrade=i>=fresh.length;
         btNote=(upgrade?'Adding pre-alert prices to older call '+(i-fresh.length+1)+' of '+old.length:'Scoring '+(i+1)+' of '+fresh.length)+' (about '+Math.ceil((todo.length-i)*2.3*gtGap/60000)+' min left in total)';renderBt();
         const status=await fetchCandles(todo[i]);
+        silent=status?0:silent+1;if(silent>=5&&!btStop){btNote='GeckoTerminal does not answer right now; run again later to continue';return 'silent';}
         if(upgrade){if(status&&status!=='ok'){const p=get('bt.pre',{});p[todo[i].id]=0;set('bt.pre',p);}continue;}
         if(status){const d=get('bt.done',{});d[todo[i].id]=status;set('bt.done',d);}
       }
-      btNote=btStop?'Stopped; run again to continue':'Done: open the report';
+      const stopped=btStop;btNote=stopped?'Stopped; run again to continue':'Done: open the report';return stopped?'stopped':'done';
     }finally{btRunning=false;btStop=false;renderBt();}
   }
   let lateBusy=false;
@@ -5073,9 +5064,9 @@ function start() {
     e.textContent='10M '+up+'/'+rows.length;e.className='regime '+(rate>=45?'hot':rate<=20?'cold':'');
     e.title='Of the last '+rows.length+' calls, '+up+' were at or above the call price 10 min later ('+rate+'%). A description of recent calls, not a forecast.';
   }
-  for(const [k,key,def] of [['tools-on','toolsOn',true],['coach-tg','coachTg',true],['bg-on','mon.bgOn',true],['alert-on','mon.alertOn',true],['alert-sound','mon.alertSound',true],['alert-tg','mon.alertTg',true],['win-on','mon.winOn',true],['paper-on','mon.paperOn',true]]){
+  for(const [k,key,def] of [['tools-on','toolsOn',true],['coach-tg','coachTg',true],['bg-on','mon.bgOn',true],['win-on','mon.winOn',true],['paper-on','mon.paperOn',true]]){
     const e=$(k);if(!e)continue;e.checked=get(key,def);e.onchange=()=>{set(key,e.checked);render();};}
-  for(const [k,key,def,min] of [['alert-score','mon.alertScore',6,1],['win-cap','mon.winCap',200,0],['disc-bank','discBank',0,0],['disc-loss','discLoss',10,1],['disc-max','discMax',15,1]]){
+  for(const [k,key,def,min] of [['paper-score','mon.alertScore',6,1],['win-cap','mon.winCap',200,0],['disc-bank','discBank',0,0],['disc-loss','discLoss',10,1],['disc-max','discMax',15,1]]){
     const e=$(k);if(!e)continue;e.value=get(key,def);e.onchange=()=>{const v=+e.value;if(Number.isFinite(v)&&v>=min)set(key,v);else e.value=get(key,def);render();};}
   for(const [k,key,def] of [['exit-style','exitStyle','runner'],['photon-click','photonClick','gmgn'],['open-on','openOn','pump']]){const e=$(k);if(!e)continue;e.value=get(key,def);e.onchange=()=>{set(key,e.value);render();};}
   for(const [k,key,def] of [['vx-on','vxOn',true],['shield-on','shieldOn',true],['briefing-on','briefingOn',true],['guard-on','guardOn',true],['hotkeys-on','hotkeysOn',false],['score-on','mon.scoreOn',true],['autotab-on','autoTab',true]]){
@@ -5596,12 +5587,12 @@ function start() {
     await addCall({...c,id:'manual-'+crypto.randomUUID(),messageAt:Date.now(),receivedAt:Date.now(),historical:true,manual:true});notice('Added for review; paste time is not original alert time');$('paste').value='';render();
   };
   // Everything needed to test the calls elsewhere: the alerts, prices, what the script said live and its chain checks. No keys, no wallet, no trades of yours.
-  function exportData(){
-    const all=[...new Map([...calls(),...passed.values()].map(c=>[c.id,c])).values()].sort((a,b)=>b.messageAt-a.messageAt).map(({authorId,...c})=>c), done=get('bt.done',{}), mints=get('recordedMints',[]);
+  function exportData(lean=false){
+    const all=[...new Map([...passed.values(),...calls()].map(c=>[c.id,passed.has(c.id)?{...c,text:passed.get(c.id).text}:c])).values()].sort((a,b)=>b.messageAt-a.messageAt).map(({authorId,...c})=>c), done=get('bt.done',{}), mints=get('recordedMints',[]);
     const kept=(key,list)=>Object.fromEntries(list.map(c=>[c.id,get(key+c.id,null)]).filter(x=>x[1])), scored=all.filter(c=>done[c.id]==='ok');
     const payload={version:VERSION,rules:VTCore.RULES_NAME,exportedAt:new Date().toISOString(),calls:all,scored:done,prices:kept('bt.c.',scored),pricesAt:kept('bt.f.',scored),live:kept('gm.',all),chain:kept('rug.',all),
       coverage:{prices:'1-minute candles from 15 min before to 2 h after the alert, GeckoTerminal: [time s, open, high, low, close, volume]',feed:'DEX Screener rolling snapshots summed over indexed pools; gmgn1m/gmgn5m from GMGN\'s page feed and trades1m from GeckoTerminal, open token only',tradeByTrade:false,upstreamTimestamps:false,marketWide:false,retention:'2000 calls (more right after loading the channel history); 100 observed mints; at most 2h/720 observations per mint (10s cadence); only while receiver runs'},
-      samples:Object.fromEntries(mints.map(m=>[m,get('samples.'+m,[])]))};
+      samples:lean?{}:Object.fromEntries(mints.map(m=>[m,get('samples.'+m,[])]))};   // up to 20 MB: too big to send, so not in the file of “Test my calls”
     const name='voltrak-calls-'+new Date().toISOString().slice(0,10)+'.json', url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);return name;
   }
@@ -5756,6 +5747,12 @@ function start() {
     const authorIdOf=li=>headerOf(li)?.li.querySelector('img[src*="/avatars/"]')?.src.match(/\/avatars\/(\d+)\//)?.[1]||null;
     const trustedId=()=>AUTHOR_ID||get('authorId','');
     const senderMode=()=>AUTHOR_ID?'':get('authorMode','');
+    // Alerts of the account that is now known as VolTrak lose their "unverified" mark, or "Re-learn VolTrak sender" would only help new calls.
+    const trustSender=id=>{
+      const clean=c=>{if(!c.unverified||c.authorId!==id)return c;const {unverified,sender,authorId,...rest}=c;return rest;};
+      for(const [k,c] of passed)passed.set(k,clean(c));
+      return locked('write.calls',()=>{const list=get('calls',[]);if(list.some(c=>clean(c)!==c)){set('calls',list.map(clean));callsCache=null;}});
+    };
     const originalTime=li=>{const t=li.querySelector('time[datetime]');if(t)return Date.parse(t.getAttribute('datetime'));const id=li.id.match(/-(\d+)$/)?.[1];try{return id?Number(BigInt(id)>>22n)+1420070400000:NaN;}catch(_){return NaN;}};
     // Keep embedDescription ahead of embedFieldName values (matches Discord visual layout so description CA comes before creator/pool fields).
     const alertText=li=>{const title=li.querySelector('[class*="embedTitle"]')?.textContent?.trim();if(!title)return li.innerText||'';const labels=[...li.querySelectorAll('[class*="embedFieldName"]')];
@@ -5767,14 +5764,15 @@ function start() {
         const channel=location.pathname.split('/')[3], wantCh=activeChannel();
         if(channel!==lastChannel){lastChannel=channel;initial=true;others=new Set();}
         if(channel!==wantCh){if(status!=='Waiting for the configured VolTrak channel'){status='Waiting for the configured VolTrak channel';render();}return;}
-        const existing=new Set(calls().map(c=>c.id));
+        const existing=new Set(calls().map(c=>c.id)), saved=histRunning?new Map(calls().map(c=>[c.id,c])):null;
         const lis=[...document.querySelectorAll('li[id^="chat-messages-"]')];
         if(!lis.length)return;
         if(!trustedId()&&!senderMode()){const n=new Map();let none=0;for(const li of lis){if(fromVolTrak(li)!==true||!VTCore.parseAlert(alertText(li)))continue;const a=authorIdOf(li);if(a)n.set(a,(n.get(a)||0)+1);else none++;}
-          const best=[...n].sort((a,b)=>b[1]-a[1])[0];if(best&&best[1]>=3){set('authorId',best[0]);authorNote();}else if(!n.size&&none>=3){set('authorMode','name-only');authorNote();}}
+          const best=[...n].sort((a,b)=>b[1]-a[1])[0];if(best&&best[1]>=3){set('authorId',best[0]);authorNote();await trustSender(best[0]);}else if(!n.size&&none>=3){set('authorMode','name-only');authorNote();}}
         const old=[];   // read the whole page first: Discord drops messages from the page while more are loading
         for(const li of lis){
-          const id=li.id.match(/-(\d+)$/)?.[1];if(!id||existing.has(id)||others.has(id)||passed.has(id))continue;
+          const id=li.id.match(/-(\d+)$/)?.[1];if(!id||others.has(id)||passed.has(id))continue;
+          if(existing.has(id)){if(saved)passed.set(id,{...saved.get(id),text:alertText(li)});continue;}   // saved before this page load: keep its full text for the file
           const who=fromVolTrak(li);if(who===false){const k='o'+id,t=firstSeen.get(k)||Date.now();if(li.querySelector('[id^="message-username-"]')||Date.now()-t>2000){others.add(id);firstSeen.delete(k);}else firstSeen.set(k,t);}if(!who)continue;
           const text=alertText(li), parsed=VTCore.parseAlert(text);if(!parsed)continue;
           const messageAt=originalTime(li), now=Date.now();if(!Number.isFinite(messageAt))continue;

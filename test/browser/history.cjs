@@ -9,10 +9,10 @@ const code = n => { let s = ''; for (let i = 0; i < 4; i++) { s = 'ABCDEFGHJKLMN
 const message = (n, total) => { const at = T0 - 3 * 3600000 - (total - 1 - n) * 20 * 60000, id = String(BigInt(at - 1420070400000) << 22n), html = H.discordMsg(id, coinOf(n), 'Coin ' + n, 'C' + n, at);
   return {n, id, at, mint: coinOf(n), html: n % 3 ? html.replace(/<img[^>]*>/, '').replace(/<h3>.*?<time/s, '<h3><time') : html}; };
 // The channel page: newest 50 first; near the top it adds 150 older ones and keeps at most 300 on the page, like Discord does.
-const channel = ({list, page, keep}) => {
+const channel = ({list, page, keep, start = 0}) => {
   const sc = document.createElement('div'), ol = document.getElementById('msgs'), bar = document.createElement('div'); sc.className = 'scroller_a1'; sc.style.cssText = 'height:600px;width:600px;overflow-y:auto;color:#ccc';
   document.body.append(sc, bar); sc.append(ol); bar.innerHTML = '<button>You are viewing older messages</button><button>Jump To Present</button>';
-  let from = Math.max(0, list.length - 50), to = list.length, busy = false; const st = window.__channel = {loads: 0, jumps: 0};
+  let to = list.length - start, from = Math.max(0, to - 50), busy = false; const st = window.__channel = {loads: 0, jumps: 0};
   const draw = () => { ol.innerHTML = list.slice(from, to).map(m => m.html).join(''); }, mark = () => { bar.className = to < list.length ? 'jumpToPresentBar_0f481' : ''; bar.style.display = to < list.length ? '' : 'none'; };
   bar.lastChild.onclick = bar.firstChild.onclick = () => { st.jumps++; from = Math.max(0, list.length - 50); to = list.length; draw(); mark(); sc.scrollTop = sc.scrollHeight; };
   sc.addEventListener('scroll', () => { if (busy || sc.scrollTop > 300 || !from) return; busy = true;
@@ -22,16 +22,17 @@ const channel = ({list, page, keep}) => {
   draw(); mark(); sc.scrollTop = sc.scrollHeight;
 };
 // Prices: every fourth coin goes to 3x within 10 minutes and stays, the others fall 80% in 5 minutes. Coins ending in …5 were never listed.
-const prices = ({list}) => { const by = new Map(list.map(m => [m.mint, m])), was = window.__xhrReply; window.__gt = [];
-  window.__xhrReply = o => { const u = new URL(o.url); if (u.hostname !== 'api.geckoterminal.com') return was(o); const p = u.pathname.split('/'); window.__gt.push(u.pathname);
+const prices = ({list, silentAfter}) => { const by = new Map(list.map(m => [m.mint, m])), was = window.__xhrReply; window.__gt = [];
+  window.__xhrReply = o => { const u = new URL(o.url); if (u.hostname !== 'api.geckoterminal.com') return was(o); const p = u.pathname.split('/'); window.__gt.push(u.pathname); if (window.__gt.length > silentAfter) return {__status: 403};
     if (p[5] === 'tokens') { const m = by.get(p[6]); return m && m.n % 10 !== 5 ? {data: [{id: 'solana_Pool' + m.mint.slice(4), attributes: {address: 'Pool' + m.mint.slice(4), reserve_in_usd: '9000'}, relationships: {base_token: {data: {id: 'solana_' + m.mint}}, quote_token: {data: {id: 'solana_So11111111111111111111111111111111111111112'}}}}]} : {__status: 404}; }
     const m = by.get('Past' + p[6].slice(4)), s = Math.floor(m.at / 60000) * 60, rows = [];
     for (let i = -15; i <= 121; i++) { const x = i <= 0 ? 1 : m.n % 4 ? Math.max(0.2, 1 - 0.16 * i) : Math.min(3, 1 + 0.2 * i), y = i < 0 ? 1 : m.n % 4 ? Math.max(0.2, 1 - 0.16 * (i + 1)) : Math.min(3, 1 + 0.2 * (i + 1)); rows.unshift([s + i * 60, 1e-5 * x, 1e-5 * Math.max(x, y), 1e-5 * Math.min(x, y), 1e-5 * y, 500]); }
     return {data: {attributes: {ohlcv_list: rows}}}; }; };
-async function scene({total, store = {}, url = CH}) {
+// start: how many messages above the newest the channel stands at the beginning; silentAfter: after so many answers the price site refuses
+async function scene({total, store = {}, url = CH, start = 0, silentAfter = 1e9}) {
   const list = Array.from({length: total}, (_, n) => message(n, total)), h = await H.make(SCRIPT, {clock: T0, height: 1000, store: {'vts3.authorId': '999', ...store}}), d = await h.open(url), files = [];
   d.on('download', async f => files.push({name: f.suggestedFilename(), data: JSON.parse(fs.readFileSync(await f.path(), 'utf8'))}));
-  await d.evaluate(channel, {list, page: 150, keep: 300}); await d.evaluate(prices, {list: list.map(({html, ...m}) => m)});
+  await d.evaluate(channel, {list, page: 150, keep: 300, start}); await d.evaluate(prices, {list: list.map(({html, ...m}) => m), silentAfter});
   const run = async (sec, chunk = 500) => { for (let t = 0; t < sec * 1000; t += chunk) { await d.clock.runFor(chunk); await d.evaluate(() => navigator.locks.request('zz', () => 0)); } };
   const see = () => d.evaluate(() => { const q = k => document.querySelector('#vts-root [data-vts="' + k + '"]'), v = k => q(k)?.value; return {button: q('test-calls')?.textContent, shown: !!q('test-calls') && !q('test-row').hidden, note: q('test-note')?.textContent, status: q('bt-status')?.textContent,
     report: document.getElementById('vts-report')?.innerText || '', settings: [v('bt-delay'), v('bt-fill'), v('bt-cost')].join(' '), ...window.__channel, asked: window.__gt.length, bottom: !!document.querySelector('#msgs li:last-child')}; });
@@ -45,7 +46,7 @@ const SCENES = {
   'long channel': async name => { const S = await scene({total: 2300, store: {'vts3.gm.x': 1}}), newest = S.list[S.list.length - 1], live = S.list[S.list.length - 7];
     let s = await S.see(); check(name + ': the button is on top of the Calls tab', s.shown && s.button === 'Test my calls' && /about 3\d min/.test(s.note), s.note);
     await S.d.evaluate(([k, v]) => GM_setValue(k, v), ['vts3.gm.' + live.id, {x49: {rulesVer: 5.3, kind: 'team', odds: 91}, delay: 12, v: 2}]);
-    await S.press('test-calls'); await S.run(6); s = await S.see(); check(name + ': step 1 says how far back it is', /^Step 1 of 2 · Loading: [\d,]+ alerts, back to \w+ \d+\. Keep this tab in front\.$/.test(s.note) && s.button === 'Skip the rest, get the prices', s.note);
+    await S.press('test-calls'); await S.run(6); s = await S.see(); check(name + ': step 1 says how far back it is', /^Step 1 of 2 · Loading: [\d,]+ alerts, back to \w+ \d+\. Keep this tab in front\. New calls are not opened until this step is done\.$/.test(s.note) && s.button === 'Skip the rest, get the prices', s.note);
     s = await S.until(x => /Step 2/.test(x.note), 120); const saved = await S.saved();
     check(name + ': it reads the channel to its start', /Reached the start of the channel: 2,300 alerts, back to Nov 18/.test(s.status), s.status.slice(0, 90) + ' · ' + s.loads + ' loads');
     check(name + ': the newest 2,000 are saved, not the oldest', saved.length === 2000 && new Set(saved.map(c => c.id)).size === 2000 && saved.every(c => +c.name.slice(5) >= 300) && saved[0].id === newest.id, saved.length + ' saved, oldest ' + Math.min(...saved.map(c => +c.name.slice(5))));
@@ -57,7 +58,7 @@ const SCENES = {
     const M = H.mint('LiveNow'); await S.d.evaluate(([html, at]) => { const id = String(BigInt(Date.now() - 1420070400000) << 22n); window.__say({html: html.split('IDIDID').join(id).replace('ATATAT', new Date().toISOString())}); }, [H.discordMsg('IDIDID', M, 'Live Coin', 'LIVE', 0).replace(new Date(0).toISOString(), 'ATATAT')]); await S.run(4);
     check(name + ': a new call is still opened while prices load', S.h.log.some(x => x.kind === 'open' && x.text === 'https://pump.fun/coin/' + M));
     await S.run(60, 1000); await S.press('test-calls'); s = await S.until(x => x.report, 60);
-    check(name + ': stopping shows the result so far', /Calls scored/i.test(s.report) && s.button === 'Test my calls' && /^Done\. Saved as voltrak-calls-2026-12-20\.json/.test(s.note), s.note);
+    check(name + ': stopping shows the result so far', /Calls scored/i.test(s.report) && s.button === 'Test my calls' && /^Done\. Saved as voltrak-calls-2026-12-20\.json in your downloads, \d+ calls with prices/.test(s.note), s.note);
     check(name + ': buys a minute late, careful fills, all costs', s.settings === '1 cautious 7' && /buy at 1 min after the alert/.test(s.report) && /Costs 7%/.test(s.report));
     if (OUT) await S.d.screenshot({path: OUT + '/history-report.png'});
     const f = S.files[0], F = f?.data, got = Object.keys(F?.prices || {}), order = [...S.list].reverse().filter(m => m.n % 10 !== 5).map(m => m.id);
@@ -86,6 +87,32 @@ const SCENES = {
     await Q.end(name);
     const L = await scene({total: 1700}); await L.press('test-calls'); await L.run(3); await L.d.evaluate(() => history.pushState({}, '', '/channels/123/777')); await L.run(4); const was = (await L.see()).loads; await L.run(10); s = await L.see();
     check(name + ': clicking to another channel stops it', s.note === 'Stopped: you left the VolTrak channel. Open it and press again.' && s.button === 'Test my calls' && s.loads === was && !s.report, s.note); await L.end(name); },
+  // ---- a call that comes in while the old alerts load, and a click too many ----
+  'while the old alerts load': async name => { const S = await scene({total: 2600}), first = [];
+    await S.press('test-calls'); first.push((await S.see()).note); for (let i = 0; i < 8; i++) { await S.run(.1, 100); first.push((await S.see()).note); }
+    check(name + ': step 1 is announced from the first moment', first.every(x => /^Step 1 of 2/.test(x)), first.find(x => !/^Step 1/.test(x)) || first[0]);
+    await S.press('test-calls'); await S.run(5); let s = await S.see(); check(name + ': a double click is one click', /^Step 1 of 2 · Loading/.test(s.note) && s.button === 'Skip the rest, get the prices', s.note);
+    const M = H.mint('LateNow'); await S.d.evaluate(([html]) => { const id = String(BigInt(Date.now() - 1420070400000) << 22n); window.__say({html: html.split('IDIDID').join(id).replace('ATATAT', new Date().toISOString())}); }, [H.discordMsg('IDIDID', M, 'Late Coin', 'LATE', 0).replace(new Date(0).toISOString(), 'ATATAT')]);
+    s = await S.until(x => /Step 2/.test(x.note), 200); const saved = await S.saved(), late = saved.find(c => c.mint === M);
+    check(name + ': the old alerts are all there', saved.length === 2000 && /start of the channel: 2,60[01] alerts/.test(s.status), saved.length + ' saved'); check(name + ': the call that came in is saved and announced, not opened', !!late && S.h.log.some(x => x.kind === 'note' && /1 call came in while old alerts were loading/.test(x.text) && /Late Coin/.test(x.text)) && !S.h.log.some(x => x.kind === 'open'), s.status.slice(0, 150));
+    await S.end(name); },
+  // ---- the price site ----
+  'price site refuses': async name => { const S = await scene({total: 320, silentAfter: 0}); await S.press('test-calls'); let s = await S.until(x => x.button === 'Test my calls' && /^No prices/.test(x.note), 400), F = S.files[0];
+    check(name + ': it gives up after five calls, not after 300', s.asked === 5, s.asked + ' requests'); check(name + ': it does not say done', /^No prices: GeckoTerminal does not answer right now\. Saved 320 alerts without prices as voltrak-calls-2026-12-20\.json\. Press again later/.test(s.note) && !s.report, s.note);
+    check(name + ': the alerts are in the file all the same', S.files.length === 1 && F.data.calls.length === 320 && Object.keys(F.data.prices).length === 0 && F.data.calls.every(c => c.text)); check(name + ': no false "your calls are tested"', !S.h.log.some(x => /your calls are tested/.test(x.text)) && S.h.log.some(x => /nothing was tested/.test(x.text))); await S.end(name);
+    const Q = await scene({total: 320, silentAfter: 40}); await Q.press('test-calls'); s = await Q.until(x => x.report, 600); const n = Object.keys(Q.files[0].data.prices).length;
+    check(name + ': half way it shows what it has', n > 10 && n < 25 && s.note.startsWith('Stopped early: GeckoTerminal does not answer right now. Saved as voltrak-calls-2026-12-20.json in your downloads, ' + n + ' calls with prices'), s.note); await Q.end(name); },
+  // ---- where the channel stands, and what was saved before ----
+  'an old message and saved alerts': async name => { const S = await scene({total: 900, start: 600}); await S.press('test-calls'); let s = await S.until(x => /Step 2/.test(x.note), 200), saved = await S.saved();
+    check(name + ': it starts at the newest message', saved.length === 900 && saved[0].name === 'Coin 899', saved.length + ' saved, newest ' + saved[0].name); await S.end(name);
+    const all = saved.map(c => ({...c, pinned: 1})), Q = await scene({total: 900, store: {'vts3.calls': all, 'vts3.recordedMints': ['MxntRec'], 'vts3.samples.MxntRec': [{t: 1}]}}); await Q.press('test-calls'); s = await Q.until(x => /Scoring [5-9] of/.test(x.note), 300); await Q.press('test-calls'); s = await Q.until(x => x.report, 60); const F = Q.files[0].data;
+    check(name + ': alerts saved earlier come with their full text and keep what was saved', F.calls.length === 900 && F.calls.every(c => /CA: Past/.test(c.text) && c.pinned === 1)); check(name + ': the 10-second readings are not in this file', Object.keys(F.samples).length === 0);
+    await Q.d.evaluate(() => document.getElementById('vts-report').remove()); await Q.press('export'); await Q.run(1); check(name + ': they are in "Export data"', Q.files[1]?.data.samples.MxntRec?.length === 1); await Q.end(name); },
+  // ---- VolTrak posts from another account than the saved one ----
+  'another sender': async name => { const S = await scene({total: 200, store: {'vts3.authorId': '111'}}); await S.press('test-calls'); let s = await S.until(x => /another account/.test(x.note), 100);
+    check(name + ': says what to do instead of "done"', /^These alerts come from another account than the one saved as VolTrak\. Press “Re-learn VolTrak sender” in Settings/.test(s.note) && s.asked === 0 && !S.files.length && !s.report, s.note);
+    await S.d.click('#vts-root [data-tab="settings"]'); await S.press('author-reset'); await S.run(10); const saved = await S.saved(); check(name + ': re-learning clears the mark on the saved alerts', saved.length === 200 && saved.every(c => !c.unverified && !c.authorId && !c.sender));
+    await S.d.click('#vts-root [data-tab="calls"]'); await S.press('test-calls'); s = await S.until(x => /Scoring 3 of/.test(x.note), 100); check(name + ': then the test runs', /Scoring 3 of 200/.test(s.note) && s.asked > 0, s.note); await S.end(name); },
   // ---- the older button ----
   'load channel history': async name => { const S = await scene({total: 2300}); await S.press('bt-history'); const s = await S.until(x => /Reached the start/.test(x.status), 120), saved = await S.saved();
     check(name + ': keeps the newest 2,000', saved.length === 2000 && saved.every(c => +c.name.slice(5) >= 300), saved.length + ' saved, oldest ' + Math.min(...saved.map(c => +c.name.slice(5))));

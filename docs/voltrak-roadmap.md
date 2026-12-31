@@ -5,7 +5,7 @@ The worker, database, harness, paper trading, optimization loop and live engine 
 
 ## 1. Where things stand
 
-- **Userscript 5.4.0** (scoring rules 5.4.0; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
+- **Userscript 5.4.1** (scoring rules 5.4.0; `voltrak-steroids.user.js`), copy page: https://claude.ai/artifact/Do2dTMB3GAhTZSxyqMT2sD
   - Discord → coin page handoff (pump.fun by default, GMGN on request and for Bonk / Stonk.fun coins), live panel,
     chain checks (Helius key), GMGN data, verdict bar, monitor (GMGN Scan tab, Photon dock), backtest report with a
     table per rule, CSV export.
@@ -32,6 +32,9 @@ The worker, database, harness, paper trading, optimization loop and live engine 
     saves everything in one file. Loading a channel with more than 2,000 alerts no longer freezes the tab. No rule changed.
   - 5.4.0 = "Known buyers": a yellow dump warning when mostly strangers are buying (§3, §20.1). Winner wallets no longer set
     off an alert. The Scan alert's number is corrected from −6.5% to −12% (§19.8). `RULES_VER` = 5.4.
+  - 5.4.1 = the Scan tab's 🔥 MOVING alert is gone: tag, pop-up, sound, Telegram message and its settings (§19.8, §22). The browser's
+    paper trader still uses the same gate, without a sound. "Test my calls" stops and says so when the price site is silent,
+    announces calls that came in meanwhile, and its file has the full text of every alert. No verdict rule changed.
   - The same test on the **paper bot's rules** (they beat random coins and still lose 6 to 9% per trade, §19.7) and on the
     **Scan tab's alert** (−12%, §19.8).
   - **Copying wallets** was tested on 60 days of trades and is not worth building (§20.2, `research/copy-test/`).
@@ -1025,7 +1028,7 @@ volume" filter needs funding data and was skipped, as the bot does when it is mi
 By score 6 / 7 / 8 / 9 / 10: −12.7, −13.7, −10.5, −9.7, −6.5%. By market cap: under $8K −13.0%, $8–15K −10.8%, $15–40K −4.7%
 ±3, above $40K −8.9%. No group is above zero. The rest of this section is the first version, kept for the record.
 
-All 24,256 coins again. `monEval` + `monAlertReasons` at the default minimum score 6, lists read every 10 s from launch to 4 h of age, one entry per
+All 24,256 coins again. `monEval` + `monAlertReasons` (now `monSignals`) at the default minimum score 6, lists read every 10 s from launch to 4 h of age, one entry per
 coin at its first alert. Unknown in the data and left out: smart and winner wallets, VolTrak calls, hot themes.
 
 | | Coins | Average trade | Won | Crashed | Doubled first | 10x |
@@ -1037,7 +1040,8 @@ A higher score is not a better trade (6: −8%, 7: −8%, 8: −7%, 10: −11%).
 best group, still not above zero, and no more than one good group among many. Most first alerts (7,366) come in a coin's first
 minute, where coins that died before 150 trades are missing from the data, so the true result there is worse.
 
-The card therefore says "🔥 MOVING" instead of "🔥 STRONG", and the setting and the Telegram text say what the test showed.
+The card therefore said "🔥 MOVING" instead of "🔥 STRONG" from 5.3 on. **5.4.1 removed the alert** at the user's request, after the third test in a row without a gain (§22). The gate lives on
+as `monSignals` (`.paper`), only for the browser's paper trader.
 
 ### 19.9 Limits
 
@@ -1193,7 +1197,7 @@ Nothing in the script or the bot was changed for this.
 - Trap for later work: prices rebuilt from token moves break where bots' failed transactions are kept in the archive. A model finds such coins and "earns" +63% on them. Check that typed-in SOL amounts
   still come out round before believing a profit.
 
-If the Scan tab is touched again: either drop the 🔥 MOVING alert or replace its rule. Its score does not pick better coins.
+The 🔥 MOVING alert was dropped in 5.4.1. The Scan tab's score does not pick better coins either; it only sorts the list.
 
 ## 23. Something that makes money outside memecoins?
 

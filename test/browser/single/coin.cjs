@@ -46,10 +46,10 @@ const MINT = 'CoxnTestMxntAddressxxxxxxxxxxxxxxxxxxxpump', WSOL = 'So11111111111
   await page.waitForTimeout(1200);
   const t2 = Date.now(), p0 = 0.00003 + 59 * 1.6e-7;
   await push([{at: t2, side: 'sell', sol: 2, price: p0 * 0.92, w: 'Seller1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}]); await page.waitForTimeout(1500);
-  await push([{at: t2 + 1500, side: 'sell', sol: 3, price: p0 * 0.65, w: 'Seller2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}]); await page.evaluate(() => { window.__price = 0.65 * window.__price; }); await page.waitForTimeout(3000);
+  await push([{at: t2 + 1500, side: 'sell', sol: 3, price: p0 * 0.65, w: 'Seller2xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}]); await page.evaluate(() => { window.__price = 0.65 * window.__price; }); await page.waitForTimeout(6500);   // the coach looks every 5 s
   console.log('AFTER CRASH\n  ' + (await tools()).join('\n  '));
   const g = await page.evaluate(() => ({notes: window.__gm.notes.filter(n => /Exit coach/.test(n)), tg: window.__gm.xhr.filter(x => /telegram/.test(x.url)).map(x => JSON.parse(x.data).text.split('\n')[0])}));
-  console.log('COACH ALERTS', g.notes, '| TELEGRAM', g.tg);
+  console.log('COACH ALERTS', g.notes, '| TELEGRAM', g.tg); if (!g.notes.length || !g.tg.some(x => /Exit coach|SELL/i.test(x))) { console.log('FAIL: the exit coach said nothing'); process.exitCode = 1; }
   const sold = await page.$('#vts-root [data-vts="tools"] button:has-text("Sold all")'); if (sold) await sold.click(); await page.waitForTimeout(1500);
   console.log('AFTER SOLD ALL\n  ' + (await tools()).join('\n  '));
   console.log('VERDICT TITLE', await page.evaluate(() => document.querySelector('#vts-root [data-vts="vx-title"]')?.textContent), '| disc', JSON.stringify(await page.evaluate(() => GM_getValue('vts3.disc', null))));

@@ -1,5 +1,5 @@
 // 5.4: who is buying. The browser learns which wallets buy coin after coin; a coin that mostly strangers buy is the one where
-// buyers got dumped on (docs/voltrak-roadmap.md, section 20). Also: winner wallets no longer set off an alert.
+// buyers got dumped on (docs/voltrak-roadmap.md, section 20). Also: winner wallets are only a note.
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,11 +98,11 @@ test('verdict: mostly strangers is yellow, below red and above every other yello
   assert.ok(V.TESTED.strangers.half >= 3 * V.TESTED.clear.half, 'the reason this check exists');
 });
 
-test('winner wallets are a note: they set off no alert and lower no bar', () => {
-  assert.equal(V.monAlertReasons({ev: {wake: false, score: 9}}, {winners: 6}).strong, false);
-  assert.equal(V.monAlertReasons({ev: {wake: true, score: 5}}, {winners: 6}).strong, false); assert.equal(V.monAlertReasons({ev: {wake: true, score: 5}}, {winners: 6, leg: true}).strong, false);
-  assert.deepEqual(V.monAlertReasons({ev: {wake: true, score: 7}}, {winners: 3}), {strong: true, reasons: ['score 7', '3 winner wallets']});
-  assert.match(src, /20,754 such alerts lost 12% per trade/); assert.doesNotMatch(src, /10,179 such alerts|6\.5% per trade on average/);
+test('winner wallets are a note: they open no paper trade and lower no bar', () => {
+  assert.equal(V.monSignals({ev: {wake: false, score: 9}}, {winners: 6}).paper, false);
+  assert.equal(V.monSignals({ev: {wake: true, score: 5}}, {winners: 6}).paper, false); assert.equal(V.monSignals({ev: {wake: true, score: 5}}, {winners: 6, leg: true}).paper, false);
+  assert.deepEqual(V.monSignals({ev: {wake: true, score: 7}}, {winners: 3}), {paper: true, reasons: ['score 7', '3 winner wallets']});
+  assert.doesNotMatch(src, /10,179 such alerts|6\.5% per trade on average/);
 });
 
 test('report: calls judged by 5.3 stay readable after the update, blue ones too', () => {
