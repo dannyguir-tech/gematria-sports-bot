@@ -59,3 +59,10 @@ This is a second attempt on the same idea: a pass counts as "alive, check it ind
 - The +3.5% of the "fresh start" hung on one refused bet (cash 0.00999... instead of 0.01); with it +2.5%. All money on July 1: +4.4%, at the bids +5.4%.
 - Final reading, fixed now, before the questions settle (`../polymarket-no/second-version/final_reading.py`, from Jan 2, 2027): on the 318 unseen bets (a) whole 95% range above zero, (b) lost at most two thirds of the implied,
   (c) December deadlines above zero, (d) pot July - December above +2.25%. Whatever comes out, the expectation stays the critic's: about 6% a year (3 to 9), because that already leans on practice and unseen bets together.
+
+## Final reading of the second version, 2027-01-02 15:08 UTC: all four marks met, the first one barely
+- 318 unseen bets: **12 lost where the prices implied 19.1, +2.14 cents a share (95% range +0.06..+4.22)**, +2.3% a bet. One bet was lost since Dec 31 (Grok 5 by December 31).
+- 9 of them are still open (one in dispute), valued at the best bid for No, 96 to 99.9 cents, not as won. Without them: 309 bets, 12 lost, +2.01 cents (-0.14..+4.15).
+- (a) whole range above zero: met by 0.06 cent; one more loss among the 9 open bets would bring it under zero again. (b) lost 63% of what the prices implied (limit 67%): met. (c) December deadlines +2.10 cents: met. (d) pot July - December +5.1% / +5.8% against +2.25% for dollars: met.
+- All 578 unseen signals, filled or not: 15 lost, implied 33.0, +3.04 cents (+1.74..+4.33), 13 still open.
+- As fixed on Dec 31, the expectation does not change: about 6% a year (3 to 9%), against 4.5% for dollars.

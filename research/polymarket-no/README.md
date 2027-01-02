@@ -17,13 +17,13 @@ long as the deadline is far away. Whoever buys "No" at 90 to 98 cents and waits 
 | Days before the deadline | 14 – 60 | 30 – 120 |
 | Money per bet | 3% | 1% |
 | Practice, deadlines Jan 2024 – mid-June 2026 | 532 bets, 1 lost, +12% a year | 932 bets, 26 lost (prices implied 57), +3.3 cents a share |
-| Unseen, deadlines from July 2026 on | **134 bets, 3 lost, −2%: failed** | see below: points the right way, proves nothing yet |
+| Unseen | **134 bets, 3 lost, −2%: failed** | **318 bets, 12 lost (prices implied 19), +2.1 cents a share: held, barely** |
 
 The first version was frozen, its pass marks were written down, and it was run once on the unseen months. It missed three of four marks: three lost bets ate all the small wins.
 
 The second version was fixed **after** seeing that failure, so it counts as a second attempt.
 
-| Set of the second version | Bets | Lost | Prices implied | Per share after fees |
+| Set of the second version, as of Dec 31 | Bets | Lost | Prices implied | Per share after fees |
 |---|---|---|---|---|
 | Deadlines July 1 – Dec 15, 30 – 60 days ahead (this table gave the idea) | 149 | 2 | 8.6 | +4.4 cents |
 | Deadlines July 1 – Dec 15, 60 – 120 days ahead (**wrongly called unseen**, see below) | 86 | 1 | 5.4 | +5.1 cents |
@@ -53,10 +53,16 @@ lists with several answers) whose deadline is 30 to 120 days away: if the last o
 plus one tick for 24 hours. One bet per event, 1% of the money, hold until it is settled. The test only counts a bet when real trades show that the order would have been filled, always pays the full limit
 and the fee, and looks only at orders of 100 dollars or more.
 
-## Still open
+## Final reading, January 2, 2027
 
-257 of the 318 unseen bets settle in the night to January 1, 2027. `python3 second-version/final_reading.py` asks for the results and reads the four marks again (sensible from January 2 on). The market
-expects one more loss among them; about eight would wipe out the gain.
+The year-end questions have settled, and the rule held: **12 of the 318 unseen bets lost where the prices implied 19, +2.1 cents a share (95% range +0.1 to +4.2), +2.3% a bet.** All four marks fixed on
+December 31 are met, the first one barely.
+
+- 9 bets are still open, one of them in dispute. They are valued at the best bid for No (96 to 99.9 cents), not as won. One more loss among them would put zero back inside the range.
+- Whole pot from July to December 2026: +5.1% (only questions ending from July on) and +5.8% (running since 2024). Dollars: +2.25%.
+- The expectation stays **about 6% a year (3 to 9%)**. It already leaned on practice and unseen bets together, and one good half-year does not raise it.
+
+`python3 second-version/final_reading.py` reads the open ones again, `results/final-reading.csv` has every bet.
 
 ## Files
 

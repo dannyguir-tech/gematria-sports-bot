@@ -64,7 +64,7 @@ Regression tests for its pure core (`VTCore`): `node --test test/*.test.mjs` (10
 Two questions: is there a combination of filters that prints, and is there anything else that makes money. The only change that followed is 5.4.1.
 
 - **Filters: no combination prints.** Best new list −4 to +1% per trade after costs on days it had never seen, any coin about −22%. Of the script's own groups "low crash odds" is the best (−8 / −3%); the Scan tab's 🔥 MOVING alert is no better than any other coin. The model that earned on paper until October lost 14 to 24% per trade in November (`docs/voltrak-roadmap.md` §22, `research/filter-search/`).
-- **Outside memecoins:** crypto futures rules made +1 to +6% in 2026, about what dollars pay. Buying "No" on far-off Polymarket questions is the only idea that survived five checks, and it is worth about 6% a year (§23, `research/low-fee-rules/`, `research/polymarket-no/`).
+- **Outside memecoins:** crypto futures rules made +1 to +6% in 2026, about what dollars pay. Buying "No" on far-off Polymarket questions is the only idea that survived five checks and its unseen bets (final reading January 2, 2027), and it is worth about 6% a year (§23, `research/low-fee-rules/`, `research/polymarket-no/`).
 
 ### 5.4.0
 
